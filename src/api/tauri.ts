@@ -601,8 +601,11 @@ export async function checkUpdate(): Promise<{ version: string; body?: string } 
     // Tauri plugin-updater 将 HTTP 4xx/网络错误统一报告为 ReleaseNotFound
     // 改进错误消息以区分不同失败场景
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("Could not fetch a valid release JSON")) {
-      throw new Error("检查更新失败：无法从远程获取更新信息，请检查网络连接或稍后再试。");
+    if (
+      msg.includes("Could not fetch a valid release JSON") ||
+      /Invalid symbol|expected value|EOF while parsing|trailing characters/i.test(msg)
+    ) {
+      throw new Error("检查更新失败：更新源返回了非预期内容（镜像可能被限流或返回了验证页），请稍后重试。");
     }
     throw err;
   }
