@@ -349,6 +349,11 @@ select {
   justify-content: center;
 }
 
+.sidebar.collapsed .app-version,
+.sidebar.collapsed .status-dot {
+  display: none;
+}
+
 /* ── Dark mode toggle in sidebar footer ── */
 .dark-toggle-btn {
   display: inline-flex;

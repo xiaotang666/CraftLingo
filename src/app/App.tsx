@@ -671,7 +671,7 @@ function AppShell() {
           >
             {settings?.uiDarkMode ? <Sun size={14} /> : <Moon size={14} />}
           </button>
-          <span>{appVersion ? `v${appVersion}` : "v..."}</span>
+          <span className="app-version">{appVersion ? `v${appVersion}` : "v..."}</span>
           <span className="status-dot" data-tooltip={t(language, "app.ready")} data-tooltip-direction="up">{t(language, "app.ready")}</span>
         </div>
       </aside>
