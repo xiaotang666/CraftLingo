@@ -169,37 +169,74 @@ pub fn import_untranslated_translations(
         job_id, file_path
     );
     let root = paths::runtime_root().map_err(|e| e.to_string())?;
-    let content = std::fs::read_to_string(&file_path)
+    import_untranslated_from_path(&root, &job_id, &file_path)
+}
+
+fn import_untranslated_from_path(
+    root: &std::path::Path,
+    job_id: &str,
+    file_path: &str,
+) -> Result<ImportTranslationsResult, String> {
+    let content = std::fs::read_to_string(file_path)
         .map_err(|e| format!("读取导入文件失败 ({}): {e}", file_path))?;
-    let value: serde_json::Value = serde_json::from_str(content.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("解析导入 JSON 失败: {e}"))?;
-
-    let array = match value {
-        serde_json::Value::Array(items) => items,
-        serde_json::Value::Object(mut map) => match map.remove("entries") {
-            Some(serde_json::Value::Array(items)) => items,
-            _ => return Err("导入 JSON 缺少 entries 数组".to_string()),
-        },
-        _ => return Err("导入 JSON 必须是数组或包含 entries 的对象".to_string()),
+    let raw = content.trim_start_matches('\u{feff}').trim();
+    let json_text = if let Some(rest) = raw.strip_prefix("```") {
+        let rest = rest.strip_prefix("json").unwrap_or(rest).trim_start();
+        rest.trim_end_matches("```").trim()
+    } else {
+        raw
     };
+    let value: serde_json::Value =
+        serde_json::from_str(json_text).map_err(|e| format!("解析导入 JSON 失败: {e}"))?;
 
-    let mut items: Vec<ImportItem> = Vec::with_capacity(array.len());
-    for raw in array {
-        let item: ImportItem =
-            serde_json::from_value(raw).map_err(|e| format!("导入条目格式错误: {e}"))?;
-        items.push(item);
+    let untranslated = read_untranslated(root, job_id)?;
+
+    let mut items: Vec<ImportItem> = Vec::new();
+    match value {
+        serde_json::Value::Array(array) => {
+            for raw_item in array {
+                let item: ImportItem = serde_json::from_value(raw_item)
+                    .map_err(|e| format!("导入条目格式错误: {e}"))?;
+                items.push(item);
+            }
+        }
+        serde_json::Value::Object(mut map) => {
+            if let Some(serde_json::Value::Array(array)) = map.remove("entries") {
+                for raw_item in array {
+                    let item: ImportItem = serde_json::from_value(raw_item)
+                        .map_err(|e| format!("导入条目格式错误: {e}"))?;
+                    items.push(item);
+                }
+            } else {
+                // 兼容 zh_cn.json 这类平铺的 key → 译文 映射
+                for (key, value) in map {
+                    if let Some(text) = value.as_str() {
+                        items.push(ImportItem {
+                            entry_id: String::new(),
+                            target_text: text.to_string(),
+                            mod_id: None,
+                            source_file: None,
+                            key: Some(key),
+                        });
+                    }
+                }
+                if items.is_empty() {
+                    return Err("导入 JSON 缺少 entries 数组，也未找到 key→译文 映射".to_string());
+                }
+            }
+        }
+        _ => return Err("导入 JSON 必须是数组或包含 entries 的对象".to_string()),
     }
 
-    let untranslated = read_untranslated(&root, &job_id)?;
     let (accepted, result, imported_ids) = evaluate_import(&untranslated, &items);
 
     if !accepted.is_empty() {
-        jobs::batch_append_results(&root, &job_id, &accepted)?;
+        jobs::batch_append_results(root, job_id, &accepted)?;
         let remaining: Vec<UntranslatedEntry> = untranslated
             .into_iter()
             .filter(|entry| !imported_ids.contains(&entry.entry_id))
             .collect();
-        write_untranslated(&root, &job_id, &remaining)?;
+        write_untranslated(root, job_id, &remaining)?;
     }
 
     if !result.invalid.is_empty() {
@@ -217,8 +254,8 @@ pub fn import_untranslated_translations(
         }
     }
 
-    let manager = jobs::JobManager::new(root);
-    manager.refresh_counts_from_results(&job_id)?;
+    let manager = jobs::JobManager::new(root.to_path_buf());
+    manager.refresh_counts_from_results(job_id)?;
 
     Ok(result)
 }
@@ -351,6 +388,158 @@ mod tests {
             source_file: None,
             key: None,
         }
+    }
+
+    #[test]
+    fn imports_key_value_lang_map_by_key() {
+        let pending = vec![pending("a1", "Hello"), pending("a2", "Open %s")];
+        let items = vec![
+            ImportItem {
+                entry_id: String::new(),
+                target_text: "你好".to_string(),
+                mod_id: None,
+                source_file: None,
+                key: Some("item.a1".to_string()),
+            },
+            ImportItem {
+                entry_id: String::new(),
+                target_text: "打开 %s".to_string(),
+                mod_id: None,
+                source_file: None,
+                key: Some("item.a2".to_string()),
+            },
+        ];
+        let (accepted, result, ids) = evaluate_import(&pending, &items);
+        assert_eq!(result.imported, 2);
+        assert!(result.invalid.is_empty());
+        assert_eq!(accepted.len(), 2);
+        assert_eq!(ids.len(), 2);
+    }
+
+    #[test]
+    fn e2e_import_roundtrip_with_real_mod_jar() {
+        // 可选的真实模组回归测试：设置 CRAFTLINGO_TEST_JAR 为 .jar 路径后运行。
+        let Some(jar) = std::env::var("CRAFTLINGO_TEST_JAR")
+            .ok()
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_file())
+        else {
+            eprintln!("skip: CRAFTLINGO_TEST_JAR not set");
+            return;
+        };
+        let jar = jar.as_path();
+
+        let root = std::env::temp_dir().join("craftlingo_import_e2e");
+        let _ = std::fs::remove_dir_all(&root);
+        let instance = root.join("instance");
+        std::fs::create_dir_all(instance.join("mods")).unwrap();
+        std::fs::create_dir_all(instance.join("resourcepacks")).unwrap();
+        std::fs::copy(jar, instance.join("mods").join("let_it_walk-1.0.0.jar")).unwrap();
+
+        let summary = crate::core::scanner::scan_instance(
+            instance.to_string_lossy().to_string(),
+            "en_us".to_string(),
+            "zh_cn".to_string(),
+            Vec::new(),
+            &|| false,
+            &|_| {},
+        )
+        .expect("scan real mod jar");
+        eprintln!(
+            "scan: mods={}, pending={}, target_entries={}",
+            summary.mods.len(),
+            summary.actual_pending_entries,
+            summary.total_target_entries
+        );
+        assert!(summary.actual_pending_entries > 0);
+
+        let scan_id = summary.job_id.clone();
+        std::fs::create_dir_all(crate::core::paths::jobs_dir(&root)).unwrap();
+        std::fs::write(
+            crate::core::paths::job_state_path(&root, &scan_id),
+            serde_json::to_string(&summary).unwrap(),
+        )
+        .unwrap();
+
+        let job_id = "translate_e2e";
+        let manager = jobs::JobManager::new(root.clone());
+        manager
+            .create_from_scan_with_job_id(&scan_id, job_id)
+            .expect("create translation job");
+
+        let (progress_tx, _progress_rx) = std::sync::mpsc::channel();
+        let (log_tx, _log_rx) = std::sync::mpsc::channel();
+        let (entry_tx, _entry_rx) = std::sync::mpsc::channel();
+        let config = crate::core::models::PipelineConfig {
+            root: root.clone(),
+            instance_path: instance.to_string_lossy().to_string(),
+            source_language: "en_us".to_string(),
+            target_language: "zh_cn".to_string(),
+            scan_job_id: Some(scan_id),
+            resource_pack_names: Vec::new(),
+            i18n_reference_db_path: None,
+            llm: None,
+            localize_only: true,
+        };
+        let cancel = crate::core::pipeline::CancelToken::new();
+        cancel.register_task(job_id);
+        let pipeline_result = crate::core::pipeline::run_pipeline(
+            config,
+            job_id,
+            &cancel,
+            progress_tx,
+            log_tx,
+            entry_tx,
+        )
+        .expect("localize pipeline");
+        eprintln!(
+            "pipeline: completed={}, non_llm={}",
+            pipeline_result.completed, pipeline_result.non_llm_count
+        );
+
+        let pending = read_untranslated(&root, job_id).unwrap();
+        assert!(!pending.is_empty(), "expected untranslated entries");
+
+        let export_path = root.join("untranslated_export.json");
+        let exported = export_untranslated_to_path(&root, job_id, &export_path).unwrap();
+        assert_eq!(exported, pending.len());
+
+        let mut value: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&export_path).unwrap()).unwrap();
+        for entry in value["entries"].as_array_mut().unwrap() {
+            let source = entry["sourceText"].as_str().unwrap_or("").to_string();
+            entry["targetText"] = serde_json::Value::String(format!("{source}（测试）"));
+        }
+        let mut bytes = vec![0xEFu8, 0xBB, 0xBF];
+        bytes.extend(serde_json::to_vec(&value).unwrap());
+        std::fs::write(&export_path, bytes).unwrap();
+
+        let result = import_untranslated_from_path(
+            &root,
+            job_id,
+            export_path.to_string_lossy().as_ref(),
+        )
+        .expect("import translations");
+        eprintln!(
+            "import: imported={}, invalid={}, skipped={}",
+            result.imported,
+            result.invalid.len(),
+            result.skipped
+        );
+        assert_eq!(result.imported, exported);
+        assert!(result.invalid.is_empty(), "unexpected invalid: {:?}", result.invalid);
+        assert!(read_untranslated(&root, job_id).unwrap().is_empty());
+
+        let results = manager.load_results(job_id).unwrap();
+        assert_eq!(
+            results
+                .iter()
+                .filter(|entry| entry.source_type == "imported")
+                .count(),
+            exported
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
