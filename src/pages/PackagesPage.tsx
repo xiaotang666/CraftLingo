@@ -12,6 +12,7 @@ import {
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   generatePackFromJob,
+  getTranslationJob,
   loadLatestTranslationJobMeta,
   openPath,
 } from "../api/tauri";
@@ -249,7 +250,7 @@ export const PackagesPage = React.memo(forwardRef<PackagesPageHandle, Props>(fun
   // Effects
   // ═══════════════════════════════════════════════════════════
 
-  // 1. Auto-load latest completed/reviewed translation job.
+  // 1. Load the current translation job (exact id, not just the newest one).
   // 只在当前会话确有翻译任务（translationJobId 被显式设置）时自动加载，
   // 防止旧会话遗留的 translate_*.json 显示为已完成翻译。
   useEffect(() => {
@@ -260,20 +261,36 @@ export const PackagesPage = React.memo(forwardRef<PackagesPageHandle, Props>(fun
       return;
     }
     let cancelled = false;
-    loadLatestTranslationJobMeta()
+    getTranslationJob(translationJobId)
       .then((job) => {
-        if (cancelled || !job) return;
-        const isFinished = (job.status === "completed" || job.status === "reviewed")
+        if (cancelled) return;
+        const isFinished = !!job
+          && (job.status === "completed" || job.status === "reviewed")
           && job.completedEntries > 0;
-        if (isFinished) {
-          setTranslationJob(job);
+        if (job && isFinished) {
+          setTranslationJob({
+            jobId: job.jobId,
+            scanJobId: job.scanJobId,
+            status: job.status,
+            sourceLanguage: job.sourceLanguage,
+            targetLanguage: job.targetLanguage,
+            completedEntries: job.completedEntries,
+            failedEntries: job.failedEntries,
+            createdAt: job.createdAt,
+            completedAt: job.completedAt,
+            reviewed: job.reviewed,
+            reviewedAt: job.reviewedAt,
+          });
           // reviewed === false → 需要校对（新 job）
           // reviewed === null/undefined → 旧数据向后兼容视为已校对
           // reviewed === true → 已校对
           setReviewRequired(job.reviewed === false || job.failedEntries > 0);
+        } else {
+          setTranslationJob(null);
+          setReviewRequired(false);
         }
       })
-      .catch((err) => console.warn("load latest translation job failed:", err));
+      .catch((err) => console.warn("load translation job failed:", err));
     return () => { cancelled = true; };
   }, [translationJobId, reviewCount]);
 

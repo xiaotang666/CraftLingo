@@ -83,7 +83,15 @@ if (-not (Test-Path $sig)) {
   $signArgs = @("signer", "sign", "-f", $KeyPath)
   if ($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $signArgs += @("--password=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD") } else { $signArgs += "--password=" }
   $signArgs += $exe
-  & $signer @signArgs | Out-Null
+  # CLI 会同时读取环境变量与 -f 参数，二者冲突；补签时临时移除环境变量
+  $savedSigningKey = $env:TAURI_SIGNING_PRIVATE_KEY
+  Remove-Item Env:TAURI_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
+  try {
+    & $signer @signArgs | Out-Null
+  }
+  finally {
+    if ($savedSigningKey) { $env:TAURI_SIGNING_PRIVATE_KEY = $savedSigningKey }
+  }
   if (-not (Test-Path $sig)) { throw "签名失败：未生成 $sig" }
 }
 

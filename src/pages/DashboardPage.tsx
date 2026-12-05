@@ -582,6 +582,9 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
         scanSummary?.jobId,
       );
       setLocalizeJobId(result.jobId);
+      // 让「打包」「校验」等页面能识别到本次本地化任务
+      useAppStore.getState().setTranslationJobId(result.jobId);
+      useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1);
       setUntranslatedCount(result.untranslated);
       setLocalizeMessage(
         t(language, "dashboard.localize.result", {
@@ -655,15 +658,22 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
       if (!path || Array.isArray(path)) return;
       const result = await importUntranslatedTranslations(localizeJobId, path);
       setUntranslatedCount((prev) => Math.max(0, prev - result.imported));
+      // 导入后任务才有可打包内容：同步到全局并触发打包页重新加载
+      useAppStore.getState().setTranslationJobId(localizeJobId);
+      useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1);
       const reasons = Array.from(
         new Set(result.invalid.map((entry) => entry.reason)),
       );
       const suffix = reasons.length > 0 ? ` [${reasons.join(", ")}]` : "";
+      const hint =
+        result.imported > 0
+          ? ` · ${t(language, "dashboard.localize.importedHint", { jobId: localizeJobId })}`
+          : "";
       setLocalizeMessage(
         t(language, "dashboard.localize.imported", {
           imported: result.imported,
           invalid: result.invalid.length,
-        }) + suffix,
+        }) + suffix + hint,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -863,34 +873,31 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
         </div>
       )}
 
-      {/* ── 增量扫描结果弹窗 ── */}
+      {/* ── 增量扫描结果：固定右下角浮层，避免遮挡统计卡片 ── */}
       {diffResult && diffResult.newModCount > 0 && (
-        <div className="alert info" style={{ marginTop: 12 }}>
-          <Zap size={17} />
-          <div style={{ flex: 1 }}>
+        <div className="diff-toast" role="status">
+          <div className="diff-toast-header">
+            <Zap size={16} />
             <strong>{t(language, "dashboard.newModsFound", { count: diffResult.newModCount })}</strong>
-            <p style={{ margin: "4px 0", fontSize: 13, color: "var(--text-muted)" }}>
-              {t(language, "dashboard.newPendingEntries", { count: diffResult.pendingEntries })}
-            </p>
-            <ul style={{ margin: "4px 0 0 0", paddingLeft: 20, fontSize: 12 }}>
-              {diffResult.newMods.slice(0, 10).map((id) => (
-                <li key={id}>{id}</li>
-              ))}
-              {diffResult.newMods.length > 10 && (
-                <li style={{ color: "var(--text-muted)" }}>{t(language, "dashboard.andMore", { count: diffResult.newMods.length - 10 })}</li>
-              )}
-            </ul>
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", whiteSpace: "nowrap" }}>
-            <button
-              className="ghost-button"
-              onClick={() => setDiffResult(null)}
-              type="button"
-              style={{ fontSize: 13 }}
-            >
-              {t(language, "dashboard.gotIt")}
-            </button>
-          </div>
+          <p className="diff-toast-sub">
+            {t(language, "dashboard.newPendingEntries", { count: diffResult.pendingEntries })}
+          </p>
+          <ul className="diff-toast-list">
+            {diffResult.newMods.slice(0, 10).map((id) => (
+              <li key={id}>{id}</li>
+            ))}
+            {diffResult.newMods.length > 10 && (
+              <li className="diff-toast-more">{t(language, "dashboard.andMore", { count: diffResult.newMods.length - 10 })}</li>
+            )}
+          </ul>
+          <button
+            className="ghost-button diff-toast-ack"
+            onClick={() => setDiffResult(null)}
+            type="button"
+          >
+            {t(language, "dashboard.gotIt")}
+          </button>
         </div>
       )}
 

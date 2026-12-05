@@ -229,13 +229,13 @@ fn import_untranslated_from_path(
     }
 
     let (accepted, result, imported_ids) = evaluate_import(&untranslated, &items);
+    let remaining: Vec<UntranslatedEntry> = untranslated
+        .into_iter()
+        .filter(|entry| !imported_ids.contains(&entry.entry_id))
+        .collect();
 
     if !accepted.is_empty() {
         jobs::batch_append_results(root, job_id, &accepted)?;
-        let remaining: Vec<UntranslatedEntry> = untranslated
-            .into_iter()
-            .filter(|entry| !imported_ids.contains(&entry.entry_id))
-            .collect();
         write_untranslated(root, job_id, &remaining)?;
     }
 
@@ -255,7 +255,19 @@ fn import_untranslated_from_path(
     }
 
     let manager = jobs::JobManager::new(root.to_path_buf());
-    manager.refresh_counts_from_results(job_id)?;
+    let mut job = manager.refresh_counts_from_results(job_id)?;
+
+    // 导入后待翻译条目已全部解决时，视为校对完成，让「打包」页可直接生成资源包。
+    if result.imported > 0
+        && remaining.is_empty()
+        && job.failed_entries == 0
+        && job.status == jobs::TranslationStatus::Completed
+    {
+        job.status = jobs::TranslationStatus::Reviewed;
+        job.reviewed = Some(true);
+        job.reviewed_at = Some(jobs::now_rfc3339());
+        manager.save(&job)?;
+    }
 
     Ok(result)
 }
@@ -537,6 +549,21 @@ mod tests {
                 .filter(|entry| entry.source_type == "imported")
                 .count(),
             exported
+        );
+
+        // 全部导入后应可直接打包：任务无失败条目且已标记校对完成
+        let job = manager.load(job_id).unwrap().expect("job");
+        assert_eq!(job.completed_entries, exported);
+        assert_eq!(job.failed_entries, 0);
+        assert_eq!(job.status, jobs::TranslationStatus::Reviewed);
+        assert_eq!(job.reviewed, Some(true));
+        assert!(
+            results
+                .iter()
+                .filter(|r| !r.target_text.is_empty() && r.source_type != "untranslated")
+                .count()
+                > 0,
+            "expected packable entries"
         );
 
         let _ = std::fs::remove_dir_all(&root);

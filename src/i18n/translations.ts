@@ -377,6 +377,7 @@ export type TranslationKey =
   | "dashboard.localize.result"
   | "dashboard.localize.exported"
   | "dashboard.localize.imported"
+  | "dashboard.localize.importedHint"
   | "settings.checkingUpdate"
   | "settings.aboutIntro"
   | "settings.projectHome"
@@ -841,6 +842,7 @@ const zhCn: TranslationMap = {
   "dashboard.localize.result": "词典命中 {hits} 条，待翻译 {untranslated} 条",
   "dashboard.localize.exported": "已导出 {count} 条待翻译",
   "dashboard.localize.imported": "已导入 {imported} 条，无效 {invalid} 条",
+  "dashboard.localize.importedHint": "已写入任务 {jobId}，可前往「打包」生成资源包",
   "settings.provider": "供应商",
   "settings.baseUrl": "API 地址",
   "settings.tab.language": "语言与翻译",
@@ -1151,6 +1153,7 @@ const enUs: TranslationMap = {
   "dashboard.localize.result": "Dictionary hits: {hits}, untranslated: {untranslated}",
   "dashboard.localize.exported": "Exported {count} untranslated entries",
   "dashboard.localize.imported": "Imported {imported} entries, {invalid} invalid",
+  "dashboard.localize.importedHint": "Saved to job {jobId}. Open Packages to build the resource pack.",
   "settings.provider": "Provider",
   "settings.baseUrl": "Base URL",
   "settings.tab.language": "Language & translation",
@@ -1551,6 +1554,7 @@ const jaJp: TranslationMap = {
   "dashboard.localize.result": "辞書ヒット {hits} 件、未翻訳 {untranslated} 件",
   "dashboard.localize.exported": "{count} 件の未翻訳をエクスポートしました",
   "dashboard.localize.imported": "{imported} 件をインポートしました（無効 {invalid} 件）",
+  "dashboard.localize.importedHint": "ジョブ {jobId} に保存しました。「パッケージ」でリソースパックを生成できます。",
   "settings.provider": "プロバイダ",
   "settings.baseUrl": "ベース URL",
   "settings.tab.language": "言語と翻訳",
@@ -2001,6 +2005,7 @@ const koKr: TranslationMap = {
   "dashboard.localize.result": "사전 적중 {hits}개, 미번역 {untranslated}개",
   "dashboard.localize.exported": "미번역 {count}개를 내보냈습니다",
   "dashboard.localize.imported": "{imported}개를 가져왔습니다 (무효 {invalid}개)",
+  "dashboard.localize.importedHint": "{jobId} 작업에 저장되었습니다. '패키지'에서 리소스 팩을 생성할 수 있습니다.",
   "settings.provider": "공급자",
   "settings.baseUrl": "기본 URL",
   "settings.tab.language": "언어 및 번역",
@@ -2529,6 +2534,7 @@ const ruRu: TranslationMap = {
   "dashboard.localize.result": "Совпадений в словаре: {hits}, непереведённых: {untranslated}",
   "dashboard.localize.exported": "Экспортировано непереведённых: {count}",
   "dashboard.localize.imported": "Импортировано: {imported}, недопустимых: {invalid}",
+  "dashboard.localize.importedHint": "Сохранено в задачу {jobId}. Откройте «Пакеты», чтобы собрать ресурспак.",
   "settings.provider": "Провайдер",
   "settings.baseUrl": "Базовый URL",
   "settings.tab.language": "Язык и перевод",
