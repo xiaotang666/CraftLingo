@@ -367,7 +367,7 @@ export function SettingsPage({ settings, onSettingsChange }: Props) {
     setUpdateError("");
     setDownloadProgress(null);
     try {
-      await downloadAndInstallUpdate((p) => setDownloadProgress(p), updateInfo?.version);
+      await downloadAndInstallUpdate((p) => setDownloadProgress(p), updateInfo?.version, language === "zh_cn");
       setUpdateStatus("downloaded");
     } catch (err) {
       setUpdateError(toErrorMessage(err));

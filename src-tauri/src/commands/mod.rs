@@ -15,6 +15,7 @@ pub mod pack;
 pub mod scan;
 pub mod settings;
 pub mod translate;
+pub mod update;
 pub mod validate;
 pub mod warmup;
 
@@ -31,5 +32,6 @@ pub use pack::*;
 pub use scan::*;
 pub use settings::*;
 pub use translate::*;
+pub use update::*;
 pub use validate::*;
 pub use warmup::*;

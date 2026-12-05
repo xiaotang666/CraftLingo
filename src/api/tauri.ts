@@ -1,4 +1,4 @@
-import type { DownloadEvent, Update } from "@tauri-apps/plugin-updater";
+import type { Update } from "@tauri-apps/plugin-updater";
 import type { CopyResult, DictionaryEntry, DictionaryQueryParams, DictionarySelectionDeleteRequest, DictionarySelectionDeleteResult, DictionaryStats, I18nDictUpdateInfo, I18nDictUpdateResult, ImportResult, ImportTranslationsResult, InstanceValidation, LlmModelsResponse, LocalizeStartResult, LogEntry, ModTranslationSummary, PackEntry, PackResult, ReadLogsResult, ScanDiffResult, ScanSummary, Settings, TranslateProgress, TranslationJobListItem, TranslationJobState, TranslationResult, ValidationReport } from "../types";
 import packageJson from "../../package.json";
 
@@ -621,9 +621,31 @@ export type AppUpdateProgress = {
   total: number;
 };
 
+/**
+ * 根据清单里的下载地址生成候选列表。
+ * 简体中文优先镜像，其他语言优先官方，官方始终作为最后兜底。
+ */
+function buildUpdateCandidates(manifestUrl: string, preferMirror: boolean): string[] {
+  const wrapped = manifestUrl.match(
+    /^https?:\/\/(?:gh-proxy\.com|ghproxy\.net|ghfast\.top)\/(https:\/\/github\.com\/.+)$/i,
+  );
+  const official = wrapped ? wrapped[1] : manifestUrl;
+  if (!/^https:\/\/github\.com\//i.test(official)) {
+    return [manifestUrl];
+  }
+  const mirrors = [
+    `https://gh-proxy.com/${official}`,
+    `https://ghproxy.net/${official}`,
+    `https://ghfast.top/${official}`,
+  ].filter((url) => url !== manifestUrl);
+  const ordered = preferMirror ? [...mirrors, official] : [official, ...mirrors];
+  return Array.from(new Set(ordered));
+}
+
 export async function downloadAndInstallUpdate(
   onProgress?: (progress: AppUpdateProgress) => void,
   expectedVersion?: string,
+  preferMirror = true,
 ): Promise<void> {
   if (!isTauriRuntime()) {
     throw new Error("Not available in browser preview mode");
@@ -635,32 +657,43 @@ export async function downloadAndInstallUpdate(
     pendingAppUpdate = update;
   }
   if (!update) return;
-  let totalBytes = 0;
-  let downloadedBytes = 0;
-  const handleProgress = (event: DownloadEvent) => {
-    if (event.event === "Started" && event.data.contentLength) {
-      totalBytes = event.data.contentLength;
-    }
-    if (event.event === "Progress") {
-      downloadedBytes += event.data.chunkLength;
+
+  const platforms = (update.rawJson as { platforms?: Record<string, { signature?: string; url?: string }> })
+    ?.platforms;
+  const platform = platforms?.["windows-x86_64"] ?? (platforms ? Object.values(platforms)[0] : undefined);
+  if (!platform?.signature || !platform?.url) {
+    throw new Error("更新清单缺少签名或下载地址");
+  }
+
+  const urls = buildUpdateCandidates(platform.url, preferMirror);
+  const { listen } = await import("@tauri-apps/api/event");
+  const unlisten = await listen<{ downloaded: number; total: number }>(
+    "update-download-progress",
+    (event) => {
+      const { downloaded, total } = event.payload;
       onProgress?.({
-        percent: totalBytes > 0 ? Math.min(99, Math.round((downloadedBytes / totalBytes) * 100)) : 0,
-        downloaded: downloadedBytes,
-        total: totalBytes,
+        percent: total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 0,
+        downloaded,
+        total,
       });
-    }
-  };
+    },
+  );
+
   try {
-    await update.downloadAndInstall(handleProgress);
+    await tauriInvoke<string>("download_and_install_update", {
+      version: update.version,
+      signature: platform.signature,
+      urls,
+    });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
-      throw new Error("下载更新失败：远程安装包地址无效或发布资产缺失，请稍后重试。");
-    }
-    throw err;
+    throw new Error(`下载更新失败：${msg}`);
+  } finally {
+    unlisten();
   }
+
   pendingAppUpdate = null;
-  onProgress?.({ percent: 100, downloaded: downloadedBytes, total: totalBytes });
+  onProgress?.({ percent: 100, downloaded: 0, total: 0 });
 }
 
 /** Relaunch the app (used after installing an update). */

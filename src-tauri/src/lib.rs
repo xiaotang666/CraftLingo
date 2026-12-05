@@ -150,6 +150,8 @@ pub fn run() {
             // Warmup
             commands::run_warmup,
             commands::cancel_warmup,
+            // Updater
+            commands::download_and_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run CraftLingo");
