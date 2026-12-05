@@ -132,7 +132,7 @@ fn launch_installer(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         std::process::Command::new(path)
-            .args(["/S", "/UPDATE"])
+            .args(["/S", "/UPDATE", "/R"])
             .spawn()
             .map_err(|err| format!("启动安装程序失败: {err}"))?;
         std::process::exit(0);

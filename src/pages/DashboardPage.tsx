@@ -646,19 +646,28 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
 
   const handleImportUntranslated = useCallback(async () => {
     if (!localizeJobId) return;
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({
-      multiple: false,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    if (!path || Array.isArray(path)) return;
-    const result = await importUntranslatedTranslations(localizeJobId, path);
-    setLocalizeMessage(
-      t(language, "dashboard.localize.imported", {
-        imported: result.imported,
-        invalid: result.invalid.length,
-      }),
-    );
+    try {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const path = await open({
+        multiple: false,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!path || Array.isArray(path)) return;
+      const result = await importUntranslatedTranslations(localizeJobId, path);
+      setUntranslatedCount((prev) => Math.max(0, prev - result.imported));
+      const reasons = Array.from(
+        new Set(result.invalid.map((entry) => entry.reason)),
+      );
+      const suffix = reasons.length > 0 ? ` [${reasons.join(", ")}]` : "";
+      setLocalizeMessage(
+        t(language, "dashboard.localize.imported", {
+          imported: result.imported,
+          invalid: result.invalid.length,
+        }) + suffix,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   }, [localizeJobId, language]);
 
   return (

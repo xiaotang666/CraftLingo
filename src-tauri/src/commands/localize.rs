@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
-use tracing::info;
+use tracing::{info, warn};
 
 use crate::core::models::{ImportTranslationsResult, InvalidTranslation, UntranslatedEntry};
 use crate::core::{ai_requirements, jobs, paths, shield};
@@ -147,6 +147,12 @@ struct ImportItem {
     entry_id: String,
     #[serde(default)]
     target_text: String,
+    #[serde(default)]
+    mod_id: Option<String>,
+    #[serde(default)]
+    source_file: Option<String>,
+    #[serde(default)]
+    key: Option<String>,
 }
 
 /// Import externally translated entries back into a localize job.
@@ -165,8 +171,8 @@ pub fn import_untranslated_translations(
     let root = paths::runtime_root().map_err(|e| e.to_string())?;
     let content = std::fs::read_to_string(&file_path)
         .map_err(|e| format!("读取导入文件失败 ({}): {e}", file_path))?;
-    let value: serde_json::Value =
-        serde_json::from_str(&content).map_err(|e| format!("解析导入 JSON 失败: {e}"))?;
+    let value: serde_json::Value = serde_json::from_str(content.trim_start_matches('\u{feff}'))
+        .map_err(|e| format!("解析导入 JSON 失败: {e}"))?;
 
     let array = match value {
         serde_json::Value::Array(items) => items,
@@ -194,6 +200,21 @@ pub fn import_untranslated_translations(
             .filter(|entry| !imported_ids.contains(&entry.entry_id))
             .collect();
         write_untranslated(&root, &job_id, &remaining)?;
+    }
+
+    if !result.invalid.is_empty() {
+        warn!(
+            "import_untranslated_translations: imported={}, invalid={}, skipped={}",
+            result.imported,
+            result.invalid.len(),
+            result.skipped
+        );
+        for invalid in result.invalid.iter().take(10) {
+            warn!(
+                "import_untranslated_translations: invalid entry {} ({})",
+                invalid.entry_id, invalid.reason
+            );
+        }
     }
 
     let manager = jobs::JobManager::new(root);
@@ -226,21 +247,39 @@ fn evaluate_import(
     let mut seen_ids: HashSet<String> = HashSet::new();
 
     for item in items {
-        if item.entry_id.trim().is_empty() {
+        let requested_id = item.entry_id.trim();
+        if requested_id.is_empty() && item.key.is_none() {
             result.invalid.push(InvalidTranslation {
                 entry_id: item.entry_id.clone(),
                 reason: "missingId".to_string(),
             });
             continue;
         }
-        let Some(source) = index.get(item.entry_id.as_str()) else {
+        // Prefer the stable entry id, then fall back to modId/sourceFile/key so
+        // files edited by external tools still round-trip when ids change.
+        let source = index.get(requested_id).copied().or_else(|| {
+            let key = item.key.as_deref()?;
+            untranslated.iter().find(|entry| {
+                entry.key == key
+                    && item
+                        .mod_id
+                        .as_deref()
+                        .map_or(true, |mod_id| entry.mod_id == mod_id)
+                    && item
+                        .source_file
+                        .as_deref()
+                        .map_or(true, |source_file| entry.source_file == source_file)
+            })
+        });
+        let Some(source) = source else {
             result.invalid.push(InvalidTranslation {
                 entry_id: item.entry_id.clone(),
                 reason: "unknownEntry".to_string(),
             });
             continue;
         };
-        if !seen_ids.insert(item.entry_id.clone()) {
+        let source_id = source.entry_id.clone();
+        if !seen_ids.insert(source_id.clone()) {
             result.skipped += 1;
             continue;
         }
@@ -270,7 +309,7 @@ fn evaluate_import(
             source_type: "imported".to_string(),
             source_file: source.source_file.clone(),
         });
-        imported_ids.insert(item.entry_id.clone());
+        imported_ids.insert(source_id);
         result.imported += 1;
     }
 
@@ -308,6 +347,9 @@ mod tests {
         ImportItem {
             entry_id: id.to_string(),
             target_text: target.to_string(),
+            mod_id: None,
+            source_file: None,
+            key: None,
         }
     }
 
