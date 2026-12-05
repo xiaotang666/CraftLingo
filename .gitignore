@@ -32,6 +32,10 @@ data/
 .env.*
 !.env.example
 *.local
+.keys/
+*.key
+*.pem
+*.pfx
 
 # Temporary/project notes
 brainstorms/

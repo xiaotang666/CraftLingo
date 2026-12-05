@@ -40,6 +40,14 @@ if (-not (Test-Path "node_modules")) {
 
 # 注意：不在这里显式 npm run build——tauri build 会自动执行 beforeBuildCommand
 
+# 去除二进制中嵌入的本机用户目录（隐私）
+$remap = "--remap-path-prefix=$env:USERPROFILE=~"
+if ($env:RUSTFLAGS) {
+  $env:RUSTFLAGS = "$($env:RUSTFLAGS) $remap"
+} else {
+  $env:RUSTFLAGS = $remap
+}
+
 $tauri = Join-Path $root "node_modules/.bin/tauri.cmd"
 if (-not (Test-Path $tauri)) {
   throw "Tauri CLI not found: $tauri"

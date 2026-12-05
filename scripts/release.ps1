@@ -81,11 +81,10 @@ if (-not (Test-Path $sig)) {
   Write-Host "==> 补签安装包..." -ForegroundColor Cyan
   $signer = Join-Path $root "node_modules/.bin/tauri.cmd"
   $signArgs = @("signer", "sign", "-f", $KeyPath)
-  if ($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $signArgs += @("-p", $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) }
+  if ($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD) { $signArgs += @("--password=$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD") } else { $signArgs += "--password=" }
   $signArgs += $exe
-  $sigText = (& $signer @signArgs 2>$null | Out-String).Trim()
-  if (-not $sigText) { throw "签名失败" }
-  [IO.File]::WriteAllText($sig, $sigText, (New-Object Text.UTF8Encoding($false)))
+  & $signer @signArgs | Out-Null
+  if (-not (Test-Path $sig)) { throw "签名失败：未生成 $sig" }
 }
 
 # ── 3. 整理产物到资产目录（先归档旧版本） ──────────────────
@@ -132,7 +131,12 @@ if ($Portable) {
 }
 
 # ── 4. 生成 update.json ─────────────────────────────────────
-$signature = (Get-Content -Raw $sig).Trim()
+$sigText = (Get-Content -Raw $sig).Trim()
+# Tauri CLI 新版本把 .sig 写成「4 行签名文本的 Base64」，旧版本直接写 4 行文本
+if ($sigText -notmatch 'untrusted comment') {
+  $sigText = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($sigText))
+}
+$signature = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($sigText))
 $payload = [ordered]@{
   version   = $Version
   notes     = $(if ($Notes) { $Notes } else { "方块译匠 · CraftLingo v$Version" })
@@ -140,8 +144,8 @@ $payload = [ordered]@{
   platforms = [ordered]@{
     "windows-x86_64" = [ordered]@{
       signature = $signature
-      # 走镜像下载，国内网络可用；签名校验保证完整性
-      url       = "https://ghfast.top/https://github.com/$Repo/releases/download/$tag/$setupName"
+      # 官方直链；客户端 reqwest 默认读取系统代理
+      url       = "https://gh-proxy.com/https://github.com/$Repo/releases/download/$tag/$setupName"
     }
   }
 }

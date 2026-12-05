@@ -660,10 +660,12 @@ dependencies = [
 
 [[package]]
 name = "craftlingo"
-version = "0.0.9"
+version = "0.0.12"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "font-kit",
+ "minisign-verify",
  "open",
  "rayon",
  "regex",

@@ -413,7 +413,7 @@ fn dictionary_phase(
             source_text: entry.text.clone(),
             target_text: String::new(),
             mod_name: file_name.to_string(),
-            source_type: "llm".into(),
+            source_type: if config.localize_only { "untranslated".into() } else { "llm".into() },
         });
     }
 

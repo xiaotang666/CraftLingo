@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::core::models::{ImportTranslationsResult, InvalidTranslation, UntranslatedEntry};
-use crate::core::{jobs, paths, shield};
+use crate::core::{ai_requirements, jobs, paths, shield};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,7 +78,16 @@ pub fn export_untranslated(job_id: String, file_path: String) -> Result<usize, S
         job_id, file_path
     );
     let root = paths::runtime_root().map_err(|e| e.to_string())?;
-    export_untranslated_to_path(&root, &job_id, std::path::Path::new(&file_path))
+    match export_untranslated_to_path(&root, &job_id, std::path::Path::new(&file_path)) {
+        Ok(count) => {
+            info!("export_untranslated: exported {} entries", count);
+            Ok(count)
+        }
+        Err(err) => {
+            tracing::error!("export_untranslated failed: {err}");
+            Err(err)
+        }
+    }
 }
 
 /// Write the untranslated export JSON used by the UI and by the AI-off auto flow.
@@ -112,8 +121,23 @@ pub(crate) fn export_untranslated_to_path(
 
     let content =
         serde_json::to_string_pretty(&export).map_err(|e| format!("序列化导出内容失败: {e}"))?;
+    if let Some(parent) = file_path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("创建导出目录失败 ({}): {e}", parent.display()))?;
+    }
     std::fs::write(file_path, content)
         .map_err(|e| format!("写入导出文件失败 ({}): {e}", file_path.display()))?;
+
+    if let Some(parent) = file_path.parent() {
+        let requirements_path = parent.join("ai翻译要求.txt");
+        std::fs::write(
+            &requirements_path,
+            ai_requirements::render(&job.target_language),
+        )
+        .map_err(|e| format!("写入 ai翻译要求.txt 失败 ({}): {e}", requirements_path.display()))?;
+        info!("export_untranslated: wrote {}", requirements_path.display());
+    }
+
     Ok(export.entries.len())
 }
 

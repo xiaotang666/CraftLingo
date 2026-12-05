@@ -8,7 +8,6 @@
 - [02-architecture-plan.md](02-architecture-plan.md)：技术选型、总体架构、模块拆分和端到端开发计划。
 - [03-ui-style-guide.md](03-ui-style-guide.md)：界面风格、颜色、布局、组件和交互规范。
 - [04-agent-test-plan.md](04-agent-test-plan.md)：面向 agent 的自动化测试框架设计。
-- [ui-reference/README.md](ui-reference/README.md)：逐页 UI 参考图清单。
 
 ## 首期目标
 

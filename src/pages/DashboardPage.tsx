@@ -630,14 +630,18 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
 
   const handleExportUntranslated = useCallback(async () => {
     if (!localizeJobId) return;
-    const { save } = await import("@tauri-apps/plugin-dialog");
-    const path = await save({
-      defaultPath: `${localizeJobId}_untranslated.json`,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    if (!path) return;
-    const count = await exportUntranslated(localizeJobId, path);
-    setLocalizeMessage(t(language, "dashboard.localize.exported", { count }));
+    try {
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({
+        defaultPath: `${localizeJobId}_untranslated.json`,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!path) return;
+      const count = await exportUntranslated(localizeJobId, path);
+      setLocalizeMessage(t(language, "dashboard.localize.exported", { count }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   }, [localizeJobId, language]);
 
   const handleImportUntranslated = useCallback(async () => {
