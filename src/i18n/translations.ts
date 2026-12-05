@@ -228,6 +228,7 @@ export type TranslationKey =
   | "jobs.sourceType.existing"
   | "jobs.sourceType.dictionary"
   | "jobs.sourceType.llm"
+  | "jobs.sourceType.untranslated"
   | "jobs.sourceType.skipped"
   | "jobs.sourceType.failed"
   | "jobs.sourceType.reviewed"
@@ -440,6 +441,7 @@ export type TranslationKey =
   | "tooltip.currentPage"
   | "tooltip.busy"
   | "tooltip.completed"
+  | "tooltip.failed"
   | "summary.scanCompleted"
   | "summary.translateCompleted"
   | "summary.elapsed"
@@ -751,6 +753,7 @@ const zhCn: TranslationMap = {
   "jobs.sourceType.existing": "已有翻译",
   "jobs.sourceType.dictionary": "词典匹配",
   "jobs.sourceType.llm": "LLM 翻译",
+  "jobs.sourceType.untranslated": "待翻译",
   "jobs.sourceType.skipped": "已跳过",
   "jobs.sourceType.failed": "翻译失败",
   "jobs.sourceType.reviewed": "已审",
@@ -973,6 +976,7 @@ const zhCn: TranslationMap = {
   "tooltip.currentPage": "当前所在页面",
   "tooltip.busy": "{page} 正在运行…",
   "tooltip.completed": "{page} 已完成",
+  "tooltip.failed": "上次操作失败",
   "summary.scanCompleted": "扫描完成",
   "summary.translateCompleted": "翻译完成",
   "summary.elapsed": "耗时",
@@ -1250,6 +1254,7 @@ const enUs: TranslationMap = {
   "jobs.sourceType.existing": "Existing",
   "jobs.sourceType.dictionary": "Dictionary",
   "jobs.sourceType.llm": "LLM",
+  "jobs.sourceType.untranslated": "Untranslated",
   "jobs.sourceType.skipped": "Skipped",
   "jobs.sourceType.failed": "Failed",
   "jobs.sourceType.reviewed": "Reviewed",
@@ -1285,6 +1290,7 @@ const enUs: TranslationMap = {
   "tooltip.currentPage": "You are here",
   "tooltip.busy": "{page} is running…",
   "tooltip.completed": "{page} completed",
+  "tooltip.failed": "Last action failed",
   "summary.scanCompleted": "Scan Complete",
   "summary.translateCompleted": "Translation Complete",
   "summary.elapsed": "Elapsed",
@@ -1633,6 +1639,7 @@ const jaJp: TranslationMap = {
   "tooltip.currentPage": "現在のページ",
   "tooltip.busy": "{page} を実行中…",
   "tooltip.completed": "{page} 完了",
+  "tooltip.failed": "前回の操作に失敗しました",
   "summary.scanCompleted": "スキャン完了",
   "summary.translateCompleted": "翻訳完了",
   "summary.elapsed": "経過時間",
@@ -1842,6 +1849,7 @@ const jaJp: TranslationMap = {
   "jobs.sourceType.existing": "既存翻訳",
   "jobs.sourceType.failed": "翻訳失敗",
   "jobs.sourceType.llm": "LLM翻訳",
+  "jobs.sourceType.untranslated": "未翻訳",
   "jobs.sourceType.reviewed": "レビュー済み",
   "jobs.sourceType.skipped": "スキップ済み",
   "jobs.stage.matching": "辞書照合",
@@ -2081,6 +2089,7 @@ const koKr: TranslationMap = {
   "tooltip.currentPage": "현재 페이지",
   "tooltip.busy": "{page} 실행 중…",
   "tooltip.completed": "{page} 완료",
+  "tooltip.failed": "이전 작업 실패",
   "summary.scanCompleted": "스캔 완료",
   "summary.translateCompleted": "번역 완료",
   "summary.elapsed": "경과 시간",
@@ -2290,6 +2299,7 @@ const koKr: TranslationMap = {
   "jobs.sourceType.existing": "기존 번역",
   "jobs.sourceType.failed": "번역 실패",
   "jobs.sourceType.llm": "LLM 번역",
+  "jobs.sourceType.untranslated": "번역 대기",
   "jobs.sourceType.reviewed": "검토됨",
   "jobs.sourceType.skipped": "건너뜀",
   "jobs.stage.matching": "사전 매칭",
@@ -2610,6 +2620,7 @@ const ruRu: TranslationMap = {
   "tooltip.currentPage": "Текущая страница",
   "tooltip.busy": "{page} выполняется…",
   "tooltip.completed": "{page} выполнено",
+  "tooltip.failed": "Предыдущее действие завершилось ошибкой",
   "summary.scanCompleted": "Сканирование завершено",
   "summary.translateCompleted": "Перевод завершён",
   "summary.elapsed": "Прошло",
@@ -2758,6 +2769,7 @@ const ruRu: TranslationMap = {
   "jobs.sourceType.existing": "Существующий",
   "jobs.sourceType.failed": "Ошибка",
   "jobs.sourceType.llm": "LLM",
+  "jobs.sourceType.untranslated": "Не переведено",
   "jobs.sourceType.reviewed": "Проверено",
   "jobs.sourceType.skipped": "Пропущено",
   "settings.batchSizeHint": "Максимум записей в пачке (по умолчанию 80). Большие пачки эффективнее по токенам, но дольше выполняются.",

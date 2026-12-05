@@ -81,7 +81,7 @@ const STATUS_META: Array<{ key: keyof EntryStatusCounts; color: string }> = [
   { key: "failed", color: "#ef4444" },
 ];
 
-const KNOWN_SOURCE_TYPES = ["llm", "dictionary", "existing", "skipped", "reviewed", "failed"] as const;
+const KNOWN_SOURCE_TYPES = ["llm", "untranslated", "dictionary", "existing", "skipped", "reviewed", "failed"] as const;
 const KNOWN_STATUSES = ["pending", "dictionaryHit", "skip", "translating", "completed", "failed"] as const;
 
 function entryProgKey(modName: string, key: string): string {
@@ -103,6 +103,8 @@ function getEntryStatusFromEP(
       return "skip";
     case "dictionary":
       return "dictionaryHit";
+    case "untranslated":
+      return "pending";
     default:
       return entry.sourceType;
   }
@@ -173,7 +175,9 @@ interface Props {
   settings: { instancePath: string; sourceLanguage: string; targetLanguage: string };
   onBusyChange?: (busy: boolean) => void;
   onCompleteChange?: (completed: boolean) => void;
+  onFailedChange?: (failed: boolean) => void;
   autoLocked?: boolean;
+  autoAi?: boolean;
 }
 
 type TranslationStatus = "idle" | "running" | "completed" | "canceled" | "failed";
@@ -187,7 +191,7 @@ export interface JobsPageHandle {
   cancelActiveTask: () => Promise<void>;
 }
 
-export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function JobsPage({ language, isActive = true, scanSummary, onScanSummaryChange, settings, onBusyChange, onCompleteChange, autoLocked = false }: Props, ref) {
+export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function JobsPage({ language, isActive = true, scanSummary, onScanSummaryChange, settings, onBusyChange, onCompleteChange, onFailedChange, autoLocked = false, autoAi = true }: Props, ref) {
   const { state, dispatch } = useAppState();
 
   const [translateProgress, setTranslateProgress] = useState<TranslateProgress | null>(null);
@@ -290,8 +294,15 @@ export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function Jo
     } else if (status === "idle") {
       // Only clear busy state when truly idle — don't overwrite "completed"/"failed"/"canceled"
       onBusyChange?.(false);
+      onFailedChange?.(false);
+    } else if (status === "failed") {
+      // 失败时必须结束 busy，否则侧边栏会一直转圈
+      onFailedChange?.(true);
+    } else if (status === "canceled") {
+      onBusyChange?.(false);
+      onFailedChange?.(false);
     }
-  }, [isRunning, status, onBusyChange]);
+  }, [isRunning, status, onBusyChange, onFailedChange]);
 
   useEffect(() => {
     if (!("__TAURI_INTERNALS__" in window)) {
@@ -407,7 +418,10 @@ export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function Jo
           try {
             const results = await loadTranslationResults(job.jobId);
             const entries = toTranslateLogEntries(results);
-            logRef.current = entries;
+            // 词典模式不会把未命中条目写入 results，保留实时日志以免待翻译行消失
+            if ((options.useLlm ?? true) || logRef.current.length === 0) {
+              logRef.current = entries;
+            }
             setLogVersion((v) => v + 1);
           } catch (e) {
             console.warn("load translation results for summary failed:", e);
@@ -466,7 +480,7 @@ export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function Jo
   }
 
   async function handleStart() {
-    await startTranslationWorkflow();
+    await startTranslationWorkflow({ useLlm: autoAi });
   }
 
   async function handleRetry() {
@@ -771,7 +785,7 @@ export const JobsPage = React.memo(forwardRef<JobsPageHandle, Props>(function Jo
             </span>
           ) : (
             <>
-              {(entryCounts.failed > 0 || savedFailedEntriesRef.current > 0) && (
+              {autoAi && (entryCounts.failed > 0 || savedFailedEntriesRef.current > 0) && (
                 <button
                   className="alert-action-button"
                   onClick={handleRetry}

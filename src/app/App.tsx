@@ -304,6 +304,8 @@ function AppShell() {
   const dbCompleted = useCallback((c: boolean) => setNavCompleted("dashboard", c), [setNavCompleted]);
   const jobsBusy = useCallback((b: boolean) => setNavBusy("jobs", b), [setNavBusy]);
   const jobsCompleted = useCallback((c: boolean) => setNavCompleted("jobs", c), [setNavCompleted]);
+  const jobsFailed = useCallback((failed: boolean) =>
+    dispatch({ type: "SET_NAV_STATE", payload: { key: "jobs", status: failed ? "failed" : "idle" } }), [dispatch]);
   const validateCompleted = useCallback((c: boolean) => setNavCompleted("validate", c), [setNavCompleted]);
   const packsBusy = useCallback((b: boolean) => setNavBusy("packages", b), [setNavBusy]);
   const packsCompleted = useCallback((c: boolean) => setNavCompleted("packages", c), [setNavCompleted]);
@@ -379,7 +381,7 @@ function AppShell() {
     }
   }, []);
 
-  const setAutoNavStates = useCallback((states: Partial<Record<PageKey, "idle" | "busy" | "completed">>) => {
+  const setAutoNavStates = useCallback((states: Partial<Record<PageKey, "idle" | "busy" | "completed" | "failed">>) => {
     for (const page of AUTO_FLOW_PAGES) {
       dispatch({
         type: "SET_NAV_STATE",
@@ -558,7 +560,7 @@ function AppShell() {
       case "glossary":
         return <GlossaryPage language={language} isActive={activePage === page} />;
       case "jobs":
-        return <JobsPage ref={jobsRef} isActive={activePage === page} language={language} scanSummary={scanSummary} onScanSummaryChange={handleScanSummaryChange} settings={settings!} onBusyChange={jobsBusy} onCompleteChange={jobsCompleted} autoLocked={isAutoLocked} />;
+        return <JobsPage ref={jobsRef} isActive={activePage === page} language={language} scanSummary={scanSummary} onScanSummaryChange={handleScanSummaryChange} settings={settings!} onBusyChange={jobsBusy} onCompleteChange={jobsCompleted} onFailedChange={jobsFailed} autoLocked={isAutoLocked} autoAi={autoAi} />;
       case "validate":
         return <ValidatePage ref={validateRef} language={language} autoLocked={isAutoLocked} onReviewComplete={() => { setActivePage("packages"); validateCompleted(true); useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1); }} />;
       case "packages":
@@ -607,6 +609,7 @@ function AppShell() {
             const navStatus = navStates[item.key] ?? "idle";
             const isBusy = navStatus === "busy";
             const isCompleted = navStatus === "completed";
+            const isFailed = navStatus === "failed";
             const isActive = item.key === activePage;
 
             let className = [
@@ -614,6 +617,7 @@ function AppShell() {
               isActive && "active",
               isBusy && "busy",
               isCompleted && "completed",
+              isFailed && "failed",
               item.disabled && "disabled",
             ].filter(Boolean).join(" ");
 
@@ -622,6 +626,8 @@ function AppShell() {
               tooltip = t(language, "tooltip.busy", { page: t(language, item.labelKey) });
             } else if (isCompleted) {
               tooltip = t(language, "tooltip.completed", { page: t(language, item.labelKey) });
+            } else if (isFailed) {
+              tooltip = t(language, "tooltip.failed");
             } else if (isActive) {
               tooltip = t(language, "tooltip.currentPage");
             } else {
@@ -652,6 +658,7 @@ function AppShell() {
                 <span>{t(language, item.labelKey)}</span>
                 {isBusy && <span className="nav-busy-dot" />}
                 {isCompleted && <span className="nav-completed-mark" />}
+                {isFailed && <span className="nav-failed-dot" />}
               </button>
             );
           })}
@@ -698,7 +705,7 @@ function AppShell() {
             )}
           </div>
         )}
-        {settings && !settings.apiKey.trim() && (
+        {settings && autoAi && !settings.apiKey.trim() && (
           <div className="api-key-banner">
             <span>{t(language, "app.apiKeyMissing")}</span>
             <button type="button" className="text-button" onClick={() => setActivePage("settings")} disabled={isAutoLocked}>

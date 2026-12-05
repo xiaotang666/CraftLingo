@@ -335,6 +335,20 @@ select {
   opacity: 0.7;
 }
 
+/* ── Nav failed state (task failed) ───────────── */
+.nav-item.failed {
+  position: relative;
+}
+.nav-item.failed .nav-failed-dot {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 .sidebar-footer {
   display: flex;
   justify-content: space-between;

@@ -301,8 +301,8 @@ export interface EntryProgress {
   errorMessage?: string;
 }
 
-/** 侧边栏导航项的三态：空闲 / 运行中 / 已完成 */
-export type PageNavStatus = "idle" | "busy" | "completed";
+/** 侧边栏导航项的四态：空闲 / 运行中 / 已完成 / 失败 */
+export type PageNavStatus = "idle" | "busy" | "completed" | "failed";
 
 export interface TokenUsage {
   promptTokens: number;
