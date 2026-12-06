@@ -93,9 +93,9 @@ pub async fn generate_pack_from_job(
             let count =
                 localize::export_untranslated_to_path(&root, &job_id, &untranslated_path)?;
             info!(
-                "generate_pack_from_job: 已输出 {} 条待翻译条目 → {}",
+                "generate_pack_from_job: 已输出 {} 条待翻译条目（可能分片）→ 目录 {}",
                 count,
-                untranslated_path.display()
+                output_dir.display()
             );
 
             let requirements_path = output_dir.join("ai翻译要求.txt");

@@ -39,6 +39,8 @@ interface Props {
   onAutoScanComplete?: (summary: ScanSummary, settings: Settings) => void;
   onAutoScanCancelled?: () => void;
   onAutoScanFailed?: (error: string) => void;
+  /** 用户导入译文且全部条目完成时通知全自动流程继续 */
+  onAutoImportComplete?: () => void;
 }
 
 const ModRow = React.memo(({ mod, copiedKey, copyFlash, getPending, language }: {
@@ -111,6 +113,8 @@ function CollapsibleWarnings({ warnings, language }: { warnings: ScanWarning[]; 
 
 export interface DashboardPageHandle {
   cancelScan: () => Promise<void>;
+  /** 无 AI 全自动流程：把词典任务交给仪表盘，等待用户导入译文 */
+  prepareImport: (jobId: string, untranslated: number) => void;
 }
 
 export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(function DashboardPage({
@@ -130,6 +134,7 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
   onAutoScanComplete,
   onAutoScanCancelled,
   onAutoScanFailed,
+  onAutoImportComplete,
 }: Props, ref) {
   const settings = _settings!;
   const scanSummary = _scanSummary;
@@ -350,7 +355,16 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
 
   useImperativeHandle(ref, () => ({
     cancelScan: handleCancel,
-  }), [handleCancel]);
+    prepareImport: (jobId, untranslated) => {
+      setLocalizeJobId(jobId);
+      setUntranslatedCount(untranslated);
+      useAppStore.getState().setTranslationJobId(jobId);
+      useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1);
+      setLocalizeMessage(
+        t(language, "dashboard.localize.awaitImport", { count: untranslated }),
+      );
+    },
+  }), [handleCancel, language]);
 
   async function handleScan() {
     const scanPath = instancePath.trim();
@@ -669,16 +683,24 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
         result.imported > 0
           ? ` · ${t(language, "dashboard.localize.importedHint", { jobId: localizeJobId })}`
           : "";
+      const remainingHint =
+        result.remaining > 0
+          ? ` · ${t(language, "dashboard.localize.importRemaining", { count: result.remaining })}`
+          : "";
       setLocalizeMessage(
         t(language, "dashboard.localize.imported", {
           imported: result.imported,
           invalid: result.invalid.length,
-        }) + suffix + hint,
+        }) + suffix + hint + remainingHint,
       );
+      // 全自动（无 AI）流程：所有待翻译条目都导入后自动继续校对和打包
+      if (result.imported > 0 && result.remaining === 0) {
+        onAutoImportComplete?.();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [localizeJobId, language]);
+  }, [localizeJobId, language, onAutoImportComplete]);
 
   return (
     <section className="page dashboard-page">

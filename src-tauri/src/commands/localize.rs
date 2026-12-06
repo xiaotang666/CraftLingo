@@ -90,22 +90,18 @@ pub fn export_untranslated(job_id: String, file_path: String) -> Result<usize, S
     }
 }
 
-/// Write the untranslated export JSON used by the UI and by the AI-off auto flow.
-pub(crate) fn export_untranslated_to_path(
-    root: &std::path::Path,
-    job_id: &str,
-    file_path: &std::path::Path,
-) -> Result<usize, String> {
-    let manager = jobs::JobManager::new(root.to_path_buf());
-    let job = manager
-        .load(job_id)?
-        .ok_or_else(|| format!("任务 {job_id} 未找到"))?;
+/// 导出分片的行数基准（约 1000 行，按完整条目浮动，绝不截断单条原文/字段）。
+const EXPORT_CHUNK_LINES: usize = 1000;
 
-    let entries = read_untranslated(root, job_id)?;
+fn serialize_export(
+    job_id: &str,
+    target_language: &str,
+    entries: &[UntranslatedExportEntry],
+) -> Result<String, String> {
     let export = UntranslatedExport {
         schema_version: 1,
         job_id: job_id.to_string(),
-        target_language: job.target_language.clone(),
+        target_language: target_language.to_string(),
         entries: entries
             .iter()
             .map(|entry| UntranslatedExportEntry {
@@ -118,15 +114,99 @@ pub(crate) fn export_untranslated_to_path(
             })
             .collect(),
     };
+    serde_json::to_string_pretty(&export).map_err(|e| format!("序列化导出内容失败: {e}"))
+}
 
-    let content =
-        serde_json::to_string_pretty(&export).map_err(|e| format!("序列化导出内容失败: {e}"))?;
+/// 按约 `max_lines` 行拆分导出条目；边界落在完整条目上，最后一片可以浮动偏小。
+fn chunk_export_entries(
+    entries: Vec<UntranslatedExportEntry>,
+    max_lines: usize,
+) -> Vec<Vec<UntranslatedExportEntry>> {
+    let mut chunks: Vec<Vec<UntranslatedExportEntry>> = Vec::new();
+    let mut current: Vec<UntranslatedExportEntry> = Vec::new();
+    let mut lines = 0usize;
+    for entry in entries {
+        let entry_lines = serde_json::to_string_pretty(&entry)
+            .map(|text| text.lines().count())
+            .unwrap_or(1);
+        if !current.is_empty() && lines + entry_lines > max_lines {
+            chunks.push(std::mem::take(&mut current));
+            lines = 0;
+        }
+        current.push(entry);
+        lines += entry_lines;
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
+/// Write the untranslated export JSON used by the UI and by the AI-off auto flow.
+///
+/// 条目较多时拆成多个文件（`xxx_part1.json`、`xxx_part2.json`…），
+/// 每个文件约 1000 行，便于网页版 AI 分批翻译。
+pub(crate) fn export_untranslated_to_path(
+    root: &std::path::Path,
+    job_id: &str,
+    file_path: &std::path::Path,
+) -> Result<usize, String> {
+    let manager = jobs::JobManager::new(root.to_path_buf());
+    let job = manager
+        .load(job_id)?
+        .ok_or_else(|| format!("任务 {job_id} 未找到"))?;
+
+    let entries = read_untranslated(root, job_id)?;
+    let export_entries: Vec<UntranslatedExportEntry> = entries
+        .iter()
+        .map(|entry| UntranslatedExportEntry {
+            entry_id: entry.entry_id.clone(),
+            mod_id: entry.mod_id.clone(),
+            source_file: entry.source_file.clone(),
+            key: entry.key.clone(),
+            source_text: entry.source_text.clone(),
+            target_text: String::new(),
+        })
+        .collect();
+    let total = export_entries.len();
+    let chunks = chunk_export_entries(export_entries, EXPORT_CHUNK_LINES);
+
     if let Some(parent) = file_path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("创建导出目录失败 ({}): {e}", parent.display()))?;
     }
-    std::fs::write(file_path, content)
-        .map_err(|e| format!("写入导出文件失败 ({}): {e}", file_path.display()))?;
+
+    if chunks.len() <= 1 {
+        let content = serialize_export(
+            job_id,
+            &job.target_language,
+            chunks.first().map(Vec::as_slice).unwrap_or(&[]),
+        )?;
+        std::fs::write(file_path, content)
+            .map_err(|e| format!("写入导出文件失败 ({}): {e}", file_path.display()))?;
+    } else {
+        let parent = file_path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let stem = file_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("untranslated");
+        let ext = file_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("json");
+        for (index, chunk) in chunks.iter().enumerate() {
+            let part_path = parent.join(format!("{stem}_part{}.{}", index + 1, ext));
+            let content = serialize_export(job_id, &job.target_language, chunk)?;
+            std::fs::write(&part_path, content)
+                .map_err(|e| format!("写入导出文件失败 ({}): {e}", part_path.display()))?;
+        }
+        info!(
+            "export_untranslated: split {} entries into {} files near {} lines",
+            total,
+            chunks.len(),
+            EXPORT_CHUNK_LINES
+        );
+    }
 
     if let Some(parent) = file_path.parent() {
         let requirements_path = parent.join("ai翻译要求.txt");
@@ -138,7 +218,7 @@ pub(crate) fn export_untranslated_to_path(
         info!("export_untranslated: wrote {}", requirements_path.display());
     }
 
-    Ok(export.entries.len())
+    Ok(total)
 }
 
 #[derive(Debug, Deserialize)]
@@ -228,11 +308,12 @@ fn import_untranslated_from_path(
         _ => return Err("导入 JSON 必须是数组或包含 entries 的对象".to_string()),
     }
 
-    let (accepted, result, imported_ids) = evaluate_import(&untranslated, &items);
+    let (accepted, mut result, imported_ids) = evaluate_import(&untranslated, &items);
     let remaining: Vec<UntranslatedEntry> = untranslated
         .into_iter()
         .filter(|entry| !imported_ids.contains(&entry.entry_id))
         .collect();
+    result.remaining = remaining.len();
 
     if !accepted.is_empty() {
         jobs::batch_append_results(root, job_id, &accepted)?;
@@ -429,6 +510,37 @@ mod tests {
     }
 
     #[test]
+    fn export_chunks_keep_entries_whole() {
+        let entries: Vec<UntranslatedExportEntry> = (0..150)
+            .map(|index| UntranslatedExportEntry {
+                entry_id: format!("id{index}"),
+                mod_id: "examplemod".to_string(),
+                source_file: "assets/examplemod/lang/en_us.json".to_string(),
+                key: format!("item.id{index}"),
+                source_text: format!("Source text number {index}"),
+                target_text: String::new(),
+            })
+            .collect();
+
+        let chunks = chunk_export_entries(entries, EXPORT_CHUNK_LINES);
+        assert!(chunks.len() > 1, "expected multiple export files");
+        assert_eq!(chunks.iter().map(Vec::len).sum::<usize>(), 150);
+        let mut seen = std::collections::HashSet::new();
+        for chunk in &chunks {
+            assert!(!chunk.is_empty());
+            let lines = serialize_export("job", "zh_cn", chunk)
+                .unwrap()
+                .lines()
+                .count();
+            assert!(lines <= EXPORT_CHUNK_LINES + 12, "chunk too large: {lines}");
+            for entry in chunk {
+                assert!(seen.insert(entry.entry_id.clone()), "duplicate entry");
+            }
+        }
+        assert_eq!(seen.len(), 150);
+    }
+
+    #[test]
     fn e2e_import_roundtrip_with_real_mod_jar() {
         // 可选的真实模组回归测试：设置 CRAFTLINGO_TEST_JAR 为 .jar 路径后运行。
         let Some(jar) = std::env::var("CRAFTLINGO_TEST_JAR")
@@ -516,8 +628,32 @@ mod tests {
         let exported = export_untranslated_to_path(&root, job_id, &export_path).unwrap();
         assert_eq!(exported, pending.len());
 
-        let mut value: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&export_path).unwrap()).unwrap();
+        // 导出会按约 1000 行分片，合并所有分片来构造待导入文件
+        let mut merged: Vec<serde_json::Value> = Vec::new();
+        for index in 1..=1000 {
+            let part = root.join(format!("untranslated_export_part{index}.json"));
+            if !part.exists() {
+                break;
+            }
+            let value: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&part).unwrap()).unwrap();
+            let entries = value["entries"].as_array().unwrap();
+            assert!(!entries.is_empty(), "empty export part {index}");
+            merged.extend(entries.iter().cloned());
+        }
+        if merged.is_empty() {
+            let value: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&export_path).unwrap()).unwrap();
+            merged = value["entries"].as_array().unwrap().clone();
+        }
+        assert_eq!(merged.len(), exported, "chunked export lost entries");
+
+        let mut value = serde_json::json!({
+            "schemaVersion": 1,
+            "jobId": job_id,
+            "targetLanguage": "zh_cn",
+            "entries": merged,
+        });
         for entry in value["entries"].as_array_mut().unwrap() {
             let source = entry["sourceText"].as_str().unwrap_or("").to_string();
             entry["targetText"] = serde_json::Value::String(format!("{source}（测试）"));
@@ -540,6 +676,7 @@ mod tests {
         );
         assert_eq!(result.imported, exported);
         assert!(result.invalid.is_empty(), "unexpected invalid: {:?}", result.invalid);
+        assert_eq!(result.remaining, 0);
         assert!(read_untranslated(&root, job_id).unwrap().is_empty());
 
         let results = manager.load_results(job_id).unwrap();

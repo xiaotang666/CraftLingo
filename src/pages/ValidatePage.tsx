@@ -33,6 +33,7 @@ export interface ValidatePageHandle {
 export const ValidatePage = React.memo(forwardRef<ValidatePageHandle, Props>(function ValidatePage({ language, onReviewComplete, autoLocked = false }: Props, ref) {
   const translationJobId = useAppStore((s) => s.translationJobId);
   const translationStatus = useAppStore((s) => s.translationStatus);
+  const reviewCount = useAppStore((s) => s.reviewCount);
 
   // ── State ──
   const [job, setJob] = useState<TranslationJobListItem | null>(null);
@@ -76,7 +77,7 @@ export const ValidatePage = React.memo(forwardRef<ValidatePageHandle, Props>(fun
         const j = await loadLatestTranslationJobMeta();
         if (cancelled) return;
         setJob(j);
-        if (j && j.status === "completed") {
+        if (j && (j.status === "completed" || j.status === "reviewed")) {
           const results = await loadTranslationResults(j.jobId);
           if (!cancelled) {
             setAllEntries(results);
@@ -90,7 +91,7 @@ export const ValidatePage = React.memo(forwardRef<ValidatePageHandle, Props>(fun
     };
     load();
     return () => { cancelled = true; };
-  }, [translationJobId, translationStatus]);
+  }, [translationJobId, translationStatus, reviewCount]);
 
   // ── Auto-save when user leaves an edited textarea ──
   const handleSave = useCallback(async (entry: TranslationResult, newText: string) => {

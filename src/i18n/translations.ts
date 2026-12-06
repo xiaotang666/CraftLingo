@@ -18,6 +18,7 @@ export type TranslationKey =
   | "auto.ai.disabled"
   | "auto.status.scanning"
   | "auto.status.translating"
+  | "auto.status.awaitImport"
   | "auto.status.retrying"
   | "auto.status.reviewing"
   | "auto.status.packing"
@@ -378,6 +379,8 @@ export type TranslationKey =
   | "dashboard.localize.exported"
   | "dashboard.localize.imported"
   | "dashboard.localize.importedHint"
+  | "dashboard.localize.awaitImport"
+  | "dashboard.localize.importRemaining"
   | "settings.checkingUpdate"
   | "settings.aboutIntro"
   | "settings.projectHome"
@@ -540,6 +543,7 @@ const zhCn: TranslationMap = {
   "auto.ai.disabled": "仅用词典",
   "auto.status.scanning": "全自动模式：正在扫描实例...",
   "auto.status.translating": "全自动模式：正在开始翻译...",
+  "auto.status.awaitImport": "全自动模式：词典已处理完成，请在仪表盘导入译文，全部导入后自动继续...",
   "auto.status.retrying": "全自动模式：正在重试失败条目（第 {attempt}/{total} 次）...",
   "auto.status.reviewing": "全自动模式：正在确认校对...",
   "auto.status.packing": "全自动模式：正在生成资源包...",
@@ -843,6 +847,8 @@ const zhCn: TranslationMap = {
   "dashboard.localize.exported": "已导出 {count} 条待翻译",
   "dashboard.localize.imported": "已导入 {imported} 条，无效 {invalid} 条",
   "dashboard.localize.importedHint": "已写入任务 {jobId}，可前往「打包」生成资源包",
+  "dashboard.localize.awaitImport": "词典已处理完成，共 {count} 条待翻译。请先导出待翻译文件，翻译后点击「导入译文」。",
+  "dashboard.localize.importRemaining": "还剩 {count} 条待翻译，可继续导入其余分片文件",
   "settings.provider": "供应商",
   "settings.baseUrl": "API 地址",
   "settings.tab.language": "语言与翻译",
@@ -1027,6 +1033,7 @@ const enUs: TranslationMap = {
   "auto.hint": "When enabled, Start Scan automatically visits each stage page. Controls are locked while it runs, and you can stop it at any time.",
   "auto.status.scanning": "Auto mode: scanning instance...",
   "auto.status.translating": "Auto mode: starting translation...",
+  "auto.status.awaitImport": "Auto mode: dictionary pass finished. Import translations on the dashboard; the flow continues automatically when all entries are imported.",
   "auto.status.retrying": "Auto mode: retrying failed entries ({attempt}/{total})...",
   "auto.status.reviewing": "Auto mode: marking review complete...",
   "auto.status.packing": "Auto mode: generating resource pack...",
@@ -1154,6 +1161,8 @@ const enUs: TranslationMap = {
   "dashboard.localize.exported": "Exported {count} untranslated entries",
   "dashboard.localize.imported": "Imported {imported} entries, {invalid} invalid",
   "dashboard.localize.importedHint": "Saved to job {jobId}. Open Packages to build the resource pack.",
+  "dashboard.localize.awaitImport": "Dictionary pass finished: {count} entries still need translation. Export the untranslated files, translate them, then click Import translations.",
+  "dashboard.localize.importRemaining": "{count} entries still untranslated; import the remaining part files",
   "settings.provider": "Provider",
   "settings.baseUrl": "Base URL",
   "settings.tab.language": "Language & translation",
@@ -1555,6 +1564,8 @@ const jaJp: TranslationMap = {
   "dashboard.localize.exported": "{count} 件の未翻訳をエクスポートしました",
   "dashboard.localize.imported": "{imported} 件をインポートしました（無効 {invalid} 件）",
   "dashboard.localize.importedHint": "ジョブ {jobId} に保存しました。「パッケージ」でリソースパックを生成できます。",
+  "dashboard.localize.awaitImport": "辞書処理が完了しました。未翻訳 {count} 件があります。待翻訳ファイルをエクスポートし、翻訳後に「翻訳をインポート」をクリックしてください。",
+  "dashboard.localize.importRemaining": "未翻訳 {count} 件が残っています。残りの分割ファイルをインポートできます",
   "settings.provider": "プロバイダ",
   "settings.baseUrl": "ベース URL",
   "settings.tab.language": "言語と翻訳",
@@ -2006,6 +2017,8 @@ const koKr: TranslationMap = {
   "dashboard.localize.exported": "미번역 {count}개를 내보냈습니다",
   "dashboard.localize.imported": "{imported}개를 가져왔습니다 (무효 {invalid}개)",
   "dashboard.localize.importedHint": "{jobId} 작업에 저장되었습니다. '패키지'에서 리소스 팩을 생성할 수 있습니다.",
+  "dashboard.localize.awaitImport": "사전 처리가 완료되었습니다. 번역할 항목 {count}개가 남아 있습니다. 미번역 파일을 내보내고 번역 후 '번역 가져오기'를 클릭하세요.",
+  "dashboard.localize.importRemaining": "아직 {count}개가 번역되지 않았습니다. 남은 분할 파일을 계속 가져올 수 있습니다",
   "settings.provider": "공급자",
   "settings.baseUrl": "기본 URL",
   "settings.tab.language": "언어 및 번역",
@@ -2535,6 +2548,8 @@ const ruRu: TranslationMap = {
   "dashboard.localize.exported": "Экспортировано непереведённых: {count}",
   "dashboard.localize.imported": "Импортировано: {imported}, недопустимых: {invalid}",
   "dashboard.localize.importedHint": "Сохранено в задачу {jobId}. Откройте «Пакеты», чтобы собрать ресурспак.",
+  "dashboard.localize.awaitImport": "Обработка словарём завершена: {count} записей требуют перевода. Экспортируйте файлы, переведите их и нажмите «Импорт переводов».",
+  "dashboard.localize.importRemaining": "Осталось {count} непереведённых записей; можно импортировать оставшиеся части",
   "settings.provider": "Провайдер",
   "settings.baseUrl": "Базовый URL",
   "settings.tab.language": "Язык и перевод",

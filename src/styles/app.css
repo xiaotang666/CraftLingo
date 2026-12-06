@@ -571,6 +571,13 @@ select {
   opacity: 0.62;
 }
 
+/* 无 AI 全自动流程在等待用户导入译文时，仪表盘的导出/导入需要保持可点击 */
+.app-shell.auto-flow-running.auto-flow-await-import .page button:not(.auto-flow-stop-button) {
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 1;
+}
+
 /* ── Page Stack (keep-alive) ──────────────────── */
 .page-stack {
   position: relative;

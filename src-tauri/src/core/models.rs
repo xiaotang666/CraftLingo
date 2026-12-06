@@ -281,6 +281,8 @@ pub struct ImportTranslationsResult {
     pub imported: usize,
     pub skipped: usize,
     pub invalid: Vec<InvalidTranslation>,
+    /// 导入后仍未翻译的条目数
+    pub remaining: usize,
 }
 
 /// A single rejected entry from an import file.

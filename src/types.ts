@@ -269,6 +269,8 @@ export interface ImportTranslationsResult {
   imported: number;
   skipped: number;
   invalid: InvalidTranslation[];
+  /** 导入后仍未翻译的条目数 */
+  remaining: number;
 }
 
 // ── P3: Translation types ─────────────────────────────────────────

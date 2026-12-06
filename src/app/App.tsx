@@ -68,6 +68,7 @@ type AutoFlowPhase =
   | "idle"
   | "scanning"
   | "translating"
+  | "awaitImport"
   | "retrying"
   | "reviewing"
   | "packing"
@@ -399,6 +400,10 @@ function AppShell() {
       case "retrying":
         setAutoNavStates({ dashboard: "completed", jobs: "busy" });
         break;
+      case "awaitImport":
+        // 无 AI 流程：词典完成，停在仪表盘等待用户导入译文
+        setAutoNavStates({ dashboard: "busy", jobs: "completed" });
+        break;
       case "reviewing":
         setAutoNavStates({ dashboard: "completed", jobs: "completed", validate: "busy" });
         break;
@@ -462,6 +467,34 @@ function AppShell() {
     finishAutoFlow("failed", `${t(language, "auto.status.failed")}：${message}`);
   }, [finishAutoFlow, language]);
 
+  const runAutoReviewAndPack = useCallback(async (allowPartial: boolean, includeUntranslated: boolean) => {
+    ensureAutoNotCancelled();
+    setActivePage("validate");
+    showAutoStage("reviewing", t(language, "auto.status.reviewing"));
+    await delay(450);
+    await validateRef.current?.runAutoReview({ allowPartial });
+
+    ensureAutoNotCancelled();
+    setActivePage("packages");
+    showAutoStage("packing", t(language, "auto.status.packing"));
+    await delay(450);
+    await packagesRef.current?.runAutoPack({ allowPartial, includeUntranslated });
+
+    ensureAutoNotCancelled();
+    autoCancelRequestedRef.current = false;
+    finishAutoFlow("done", t(language, "auto.status.done"));
+  }, [ensureAutoNotCancelled, finishAutoFlow, language, showAutoStage]);
+
+  const handleAutoFlowError = useCallback((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    const wasCancelled = autoCancelRequestedRef.current || message === t(language, "auto.status.cancelled");
+    autoCancelRequestedRef.current = false;
+    finishAutoFlow(
+      wasCancelled ? "cancelled" : "failed",
+      wasCancelled ? t(language, "auto.status.cancelled") : `${t(language, "auto.status.failed")}：${message}`,
+    );
+  }, [finishAutoFlow, language]);
+
   const runAutoFlowAfterScan = useCallback(async (summary: ScanSummary, currentSettings: Settings) => {
     if (!autoMode || summary.cancelled) return;
     if (autoAi && !currentSettings.apiKey.trim()) {
@@ -475,7 +508,7 @@ function AppShell() {
       showAutoStage("translating", t(language, "auto.status.translating"));
       await delay(250);
       const job = await jobsRef.current?.runAutoTranslation(
-        Math.max(0, currentSettings.autoRetryCount ?? 0),
+        autoAi ? Math.max(0, currentSettings.autoRetryCount ?? 0) : 0,
         (attempt, total) => {
           showAutoStage("retrying", t(language, "auto.status.retrying", { attempt, total }));
         },
@@ -483,31 +516,39 @@ function AppShell() {
       );
       if (!job) throw new Error(t(language, "auto.error.noJob"));
 
-      ensureAutoNotCancelled();
-      setActivePage("validate");
-      showAutoStage("reviewing", t(language, "auto.status.reviewing"));
-      await delay(450);
-      await validateRef.current?.runAutoReview({ allowPartial: !autoAi });
+      if (!autoAi) {
+        // 无 AI：词典处理完成后停在仪表盘，等待用户导入外部译文；
+        // 导入全部完成后由 onAutoImportComplete 自动继续校对和打包。
+        ensureAutoNotCancelled();
+        dashboardRef.current?.prepareImport(job.jobId, job.failedEntries);
+        setActivePage("dashboard");
+        showAutoStage("awaitImport", t(language, "auto.status.awaitImport"));
+        return;
+      }
 
-      ensureAutoNotCancelled();
-      setActivePage("packages");
-      showAutoStage("packing", t(language, "auto.status.packing"));
-      await delay(450);
-      await packagesRef.current?.runAutoPack({ allowPartial: !autoAi, includeUntranslated: !autoAi });
-
-      ensureAutoNotCancelled();
-      autoCancelRequestedRef.current = false;
-      finishAutoFlow("done", t(language, "auto.status.done"));
+      await runAutoReviewAndPack(false, false);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      const wasCancelled = autoCancelRequestedRef.current || message === t(language, "auto.status.cancelled");
-      autoCancelRequestedRef.current = false;
-      finishAutoFlow(
-        wasCancelled ? "cancelled" : "failed",
-        wasCancelled ? t(language, "auto.status.cancelled") : `${t(language, "auto.status.failed")}：${message}`,
-      );
+      handleAutoFlowError(err);
     }
-  }, [autoAi, autoMode, ensureAutoNotCancelled, finishAutoFlow, language, showAutoStage]);
+  }, [
+    autoAi,
+    autoMode,
+    ensureAutoNotCancelled,
+    finishAutoFlow,
+    handleAutoFlowError,
+    language,
+    runAutoReviewAndPack,
+    showAutoStage,
+  ]);
+
+  const handleAutoImportComplete = useCallback(async () => {
+    if (!autoFlow.active || autoFlow.phase !== "awaitImport") return;
+    try {
+      await runAutoReviewAndPack(true, true);
+    } catch (err) {
+      handleAutoFlowError(err);
+    }
+  }, [autoFlow.active, autoFlow.phase, handleAutoFlowError, runAutoReviewAndPack]);
 
   const requestStopAutoFlow = useCallback(async () => {
     if (!autoFlow.active || autoFlow.stopping) return;
@@ -521,11 +562,15 @@ function AppShell() {
         await dashboardRef.current?.cancelScan();
       } else if (autoFlow.phase === "translating" || autoFlow.phase === "retrying") {
         await jobsRef.current?.cancelActiveTask();
+      } else if (autoFlow.phase === "awaitImport") {
+        // 无 AI 流程在等待导入，没有后台任务需要取消
+        autoCancelRequestedRef.current = false;
+        finishAutoFlow("cancelled", t(language, "auto.status.cancelled"));
       }
     } catch (err) {
       console.warn("auto flow stop failed:", err);
     }
-  }, [autoFlow.active, autoFlow.phase, autoFlow.stopping, language]);
+  }, [autoFlow.active, autoFlow.phase, autoFlow.stopping, finishAutoFlow, language]);
 
   function renderPage(page: PageKey) {
     switch (page) {
@@ -549,6 +594,7 @@ function AppShell() {
             onAutoScanComplete={runAutoFlowAfterScan}
             onAutoScanCancelled={handleAutoScanCancelled}
             onAutoScanFailed={handleAutoScanFailed}
+            onAutoImportComplete={handleAutoImportComplete}
           />
         );
       case "settings":
@@ -593,7 +639,7 @@ function AppShell() {
         />
       )}
       <div
-       className={`app-shell${isAutoLocked ? " auto-flow-running" : ""}`}
+       className={`app-shell${isAutoLocked ? " auto-flow-running" : ""}${autoFlow.phase === "awaitImport" ? " auto-flow-await-import" : ""}`}
        lang={localeByAppLanguage[language]}
        style={{
          '--sidebar-width': sidebarWidth + 'px',
