@@ -381,6 +381,8 @@ export type TranslationKey =
   | "dashboard.localize.importedHint"
   | "dashboard.localize.awaitImport"
   | "dashboard.localize.importRemaining"
+  | "dashboard.localize.exportedTo"
+  | "dashboard.localize.openExportDir"
   | "settings.checkingUpdate"
   | "settings.aboutIntro"
   | "settings.projectHome"
@@ -485,6 +487,7 @@ export type TranslationKey =
   | "settings.upToDate"
   | "settings.updateAvailable"
   | "settings.downloading"
+  | "settings.downloadingSource"
   | "settings.downloadComplete"
   | "settings.installNow"
   | "settings.checkFailed"
@@ -847,8 +850,10 @@ const zhCn: TranslationMap = {
   "dashboard.localize.exported": "已导出 {count} 条待翻译",
   "dashboard.localize.imported": "已导入 {imported} 条，无效 {invalid} 条",
   "dashboard.localize.importedHint": "已写入任务 {jobId}，可前往「打包」生成资源包",
-  "dashboard.localize.awaitImport": "词典已处理完成，共 {count} 条待翻译。请先导出待翻译文件，翻译后点击「导入译文」。",
+  "dashboard.localize.awaitImport": "词典已处理完成，共 {count} 条待翻译。待翻译文件已自动导出，请翻译后点击「导入译文」（可多选分片文件）。",
   "dashboard.localize.importRemaining": "还剩 {count} 条待翻译，可继续导入其余分片文件",
+  "dashboard.localize.exportedTo": "已导出 {count} 条待翻译到 {dir}",
+  "dashboard.localize.openExportDir": "打开导出目录",
   "settings.provider": "供应商",
   "settings.baseUrl": "API 地址",
   "settings.tab.language": "语言与翻译",
@@ -927,6 +932,7 @@ const zhCn: TranslationMap = {
   "settings.upToDate": "已是最新版本",
   "settings.updateAvailable": "发现新版本 v{version}",
   "settings.downloading": "正在下载更新 ({percent}%)",
+  "settings.downloadingSource": "下载源：{source}",
   "settings.downloadComplete": "下载完成",
   "settings.installNow": "立即重启安装",
   "settings.checkFailed": "检查更新失败",
@@ -1161,8 +1167,10 @@ const enUs: TranslationMap = {
   "dashboard.localize.exported": "Exported {count} untranslated entries",
   "dashboard.localize.imported": "Imported {imported} entries, {invalid} invalid",
   "dashboard.localize.importedHint": "Saved to job {jobId}. Open Packages to build the resource pack.",
-  "dashboard.localize.awaitImport": "Dictionary pass finished: {count} entries still need translation. Export the untranslated files, translate them, then click Import translations.",
+  "dashboard.localize.awaitImport": "Dictionary pass finished: {count} entries still need translation. The untranslated files were exported automatically; translate them, then click Import translations (multiple part files allowed).",
   "dashboard.localize.importRemaining": "{count} entries still untranslated; import the remaining part files",
+  "dashboard.localize.exportedTo": "Exported {count} untranslated entries to {dir}",
+  "dashboard.localize.openExportDir": "Open export folder",
   "settings.provider": "Provider",
   "settings.baseUrl": "Base URL",
   "settings.tab.language": "Language & translation",
@@ -1427,6 +1435,7 @@ const enUs: TranslationMap = {
   "settings.upToDate": "You're up to date",
   "settings.updateAvailable": "New version v{version} available",
   "settings.downloading": "Downloading update ({percent}%)",
+  "settings.downloadingSource": "Source: {source}",
   "settings.downloadComplete": "Download complete",
   "settings.installNow": "Restart & Install",
   "settings.checkFailed": "Check for updates failed",
@@ -1564,8 +1573,10 @@ const jaJp: TranslationMap = {
   "dashboard.localize.exported": "{count} 件の未翻訳をエクスポートしました",
   "dashboard.localize.imported": "{imported} 件をインポートしました（無効 {invalid} 件）",
   "dashboard.localize.importedHint": "ジョブ {jobId} に保存しました。「パッケージ」でリソースパックを生成できます。",
-  "dashboard.localize.awaitImport": "辞書処理が完了しました。未翻訳 {count} 件があります。待翻訳ファイルをエクスポートし、翻訳後に「翻訳をインポート」をクリックしてください。",
+  "dashboard.localize.awaitImport": "辞書処理が完了しました。未翻訳 {count} 件があります。待翻訳ファイルは自動でエクスポート済みです。翻訳後に「翻訳をインポート」をクリックしてください（分割ファイルの複数選択可）。",
   "dashboard.localize.importRemaining": "未翻訳 {count} 件が残っています。残りの分割ファイルをインポートできます",
+  "dashboard.localize.exportedTo": "未翻訳 {count} 件を {dir} にエクスポートしました",
+  "dashboard.localize.openExportDir": "出力フォルダーを開く",
   "settings.provider": "プロバイダ",
   "settings.baseUrl": "ベース URL",
   "settings.tab.language": "言語と翻訳",
@@ -1766,6 +1777,7 @@ const jaJp: TranslationMap = {
   "settings.upToDate": "最新です",
   "settings.updateAvailable": "新しいバージョン v{version} があります",
   "settings.downloading": "更新をダウンロード中 ({percent}%)",
+  "settings.downloadingSource": "ダウンロード元：{source}",
   "settings.downloadComplete": "ダウンロード完了",
   "settings.installNow": "今すぐ再起動してインストール",
   "settings.checkFailed": "更新の確認に失敗しました",
@@ -2017,8 +2029,10 @@ const koKr: TranslationMap = {
   "dashboard.localize.exported": "미번역 {count}개를 내보냈습니다",
   "dashboard.localize.imported": "{imported}개를 가져왔습니다 (무효 {invalid}개)",
   "dashboard.localize.importedHint": "{jobId} 작업에 저장되었습니다. '패키지'에서 리소스 팩을 생성할 수 있습니다.",
-  "dashboard.localize.awaitImport": "사전 처리가 완료되었습니다. 번역할 항목 {count}개가 남아 있습니다. 미번역 파일을 내보내고 번역 후 '번역 가져오기'를 클릭하세요.",
+  "dashboard.localize.awaitImport": "사전 처리가 완료되었습니다. 번역할 항목 {count}개가 남아 있습니다. 미번역 파일이 자동으로 내보내졌습니다. 번역 후 '번역 가져오기'를 클릭하세요(분할 파일 여러 개 선택 가능).",
   "dashboard.localize.importRemaining": "아직 {count}개가 번역되지 않았습니다. 남은 분할 파일을 계속 가져올 수 있습니다",
+  "dashboard.localize.exportedTo": "미번역 {count}개를 {dir}에 내보냈습니다",
+  "dashboard.localize.openExportDir": "내보내기 폴더 열기",
   "settings.provider": "공급자",
   "settings.baseUrl": "기본 URL",
   "settings.tab.language": "언어 및 번역",
@@ -2219,6 +2233,7 @@ const koKr: TranslationMap = {
   "settings.upToDate": "최신 버전입니다",
   "settings.updateAvailable": "새 버전 v{version} 사용 가능",
   "settings.downloading": "업데이트 다운로드 중 ({percent}%)",
+  "settings.downloadingSource": "다운로드 소스: {source}",
   "settings.downloadComplete": "다운로드 완료",
   "settings.installNow": "지금 다시 시작하여 설치",
   "settings.checkFailed": "업데이트 확인 실패",
@@ -2548,8 +2563,10 @@ const ruRu: TranslationMap = {
   "dashboard.localize.exported": "Экспортировано непереведённых: {count}",
   "dashboard.localize.imported": "Импортировано: {imported}, недопустимых: {invalid}",
   "dashboard.localize.importedHint": "Сохранено в задачу {jobId}. Откройте «Пакеты», чтобы собрать ресурспак.",
-  "dashboard.localize.awaitImport": "Обработка словарём завершена: {count} записей требуют перевода. Экспортируйте файлы, переведите их и нажмите «Импорт переводов».",
+  "dashboard.localize.awaitImport": "Обработка словарём завершена: {count} записей требуют перевода. Файлы экспортированы автоматически; переведите их и нажмите «Импорт переводов» (можно выбрать несколько частей).",
   "dashboard.localize.importRemaining": "Осталось {count} непереведённых записей; можно импортировать оставшиеся части",
+  "dashboard.localize.exportedTo": "Экспортировано {count} непереведённых записей в {dir}",
+  "dashboard.localize.openExportDir": "Открыть папку экспорта",
   "settings.provider": "Провайдер",
   "settings.baseUrl": "Базовый URL",
   "settings.tab.language": "Язык и перевод",
@@ -2752,6 +2769,7 @@ const ruRu: TranslationMap = {
   "settings.upToDate": "У вас актуальная версия",
   "settings.updateAvailable": "Доступна новая версия v{version}",
   "settings.downloading": "Загрузка обновления ({percent}%)",
+  "settings.downloadingSource": "Источник: {source}",
   "settings.downloadComplete": "Загрузка завершена",
   "settings.installNow": "Перезапустить и установить",
   "settings.checkFailed": "Не удалось проверить обновления",

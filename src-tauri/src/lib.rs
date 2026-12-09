@@ -133,6 +133,7 @@ pub fn run() {
             commands::start_translation,
             commands::start_auto_localize,
             commands::export_untranslated,
+            commands::export_untranslated_to_downloads,
             commands::import_untranslated_translations,
             commands::discard_untranslated,
             commands::cancel_translation,

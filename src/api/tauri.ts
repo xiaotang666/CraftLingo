@@ -1,5 +1,5 @@
 import type { Update } from "@tauri-apps/plugin-updater";
-import type { CopyResult, DictionaryEntry, DictionaryQueryParams, DictionarySelectionDeleteRequest, DictionarySelectionDeleteResult, DictionaryStats, I18nDictUpdateInfo, I18nDictUpdateResult, ImportResult, ImportTranslationsResult, InstanceValidation, LlmModelsResponse, LocalizeStartResult, LogEntry, ModTranslationSummary, PackEntry, PackResult, ReadLogsResult, ScanDiffResult, ScanSummary, Settings, TranslateProgress, TranslationJobListItem, TranslationJobState, TranslationResult, ValidationReport } from "../types";
+import type { CopyResult, DictionaryEntry, DictionaryQueryParams, DictionarySelectionDeleteRequest, DictionarySelectionDeleteResult, DictionaryStats, ExportedUntranslated, I18nDictUpdateInfo, I18nDictUpdateResult, ImportResult, ImportTranslationsResult, InstanceValidation, LlmModelsResponse, LocalizeStartResult, LogEntry, ModTranslationSummary, PackEntry, PackResult, ReadLogsResult, ScanDiffResult, ScanSummary, Settings, TranslateProgress, TranslationJobListItem, TranslationJobState, TranslationResult, ValidationReport } from "../types";
 import packageJson from "../../package.json";
 
 const settingsStorageKey = "craftlingo-settings";
@@ -371,11 +371,24 @@ export async function startAutoLocalize(
   });
 }
 
-export async function exportUntranslated(jobId: string, filePath: string): Promise<number> {
+export async function exportUntranslated(
+  jobId: string,
+  filePath: string,
+): Promise<ExportedUntranslated> {
   if (!isTauriRuntime()) {
     throw new Error("Not available in browser preview mode");
   }
-  return tauriInvoke<number>("export_untranslated", { jobId, filePath });
+  return tauriInvoke<ExportedUntranslated>("export_untranslated", { jobId, filePath });
+}
+
+/** 导出待翻译条目到系统下载目录（无 AI 自动流程使用），返回分片内容便于一键复制。 */
+export async function exportUntranslatedToDownloads(
+  jobId: string,
+): Promise<ExportedUntranslated> {
+  if (!isTauriRuntime()) {
+    throw new Error("Not available in browser preview mode");
+  }
+  return tauriInvoke<ExportedUntranslated>("export_untranslated_to_downloads", { jobId });
 }
 
 export async function importUntranslatedTranslations(
@@ -619,7 +632,17 @@ export type AppUpdateProgress = {
   percent: number;
   downloaded: number;
   total: number;
+  /** 当前使用的下载源名称（gh-proxy / ghproxy / ghfast / GitHub）。 */
+  source?: string;
 };
+
+/** 根据下载地址识别当前下载源名称。 */
+function updateSourceName(url: string): string {
+  if (/gh-proxy\.com/i.test(url)) return "gh-proxy";
+  if (/ghproxy\.net/i.test(url)) return "ghproxy";
+  if (/ghfast\.top/i.test(url)) return "ghfast";
+  return "GitHub";
+}
 
 /**
  * 根据清单里的下载地址生成候选列表。
@@ -667,14 +690,15 @@ export async function downloadAndInstallUpdate(
 
   const urls = buildUpdateCandidates(platform.url, preferMirror);
   const { listen } = await import("@tauri-apps/api/event");
-  const unlisten = await listen<{ downloaded: number; total: number }>(
+  const unlisten = await listen<{ url?: string; downloaded: number; total: number }>(
     "update-download-progress",
     (event) => {
-      const { downloaded, total } = event.payload;
+      const { url, downloaded, total } = event.payload;
       onProgress?.({
         percent: total > 0 ? Math.min(99, Math.round((downloaded / total) * 100)) : 0,
         downloaded,
         total,
+        source: url ? updateSourceName(url) : undefined,
       });
     },
   );

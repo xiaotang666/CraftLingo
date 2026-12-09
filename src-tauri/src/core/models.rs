@@ -293,6 +293,24 @@ pub struct InvalidTranslation {
     pub reason: String,
 }
 
+/// One exported untranslated file (a chunk when the export is large).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedUntranslatedFile {
+    pub name: String,
+    pub path: String,
+    pub content: String,
+}
+
+/// Result of exporting untranslated entries for external translation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportedUntranslated {
+    pub total: usize,
+    pub directory: String,
+    pub files: Vec<ExportedUntranslatedFile>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ModScanResult {

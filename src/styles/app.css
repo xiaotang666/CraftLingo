@@ -1052,6 +1052,14 @@ select {
   margin-top: -4px;
 }
 
+.export-file-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 12px;
+}
+
 h1 {
   font-size: 22px;
   line-height: 1.4;

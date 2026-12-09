@@ -517,9 +517,14 @@ function AppShell() {
       if (!job) throw new Error(t(language, "auto.error.noJob"));
 
       if (!autoAi) {
-        // 无 AI：词典处理完成后停在仪表盘，等待用户导入外部译文；
+        // 无 AI：词典处理完成后，若已无待翻译条目则直接校对+打包；
+        // 否则自动导出待翻译文件到下载目录，停在仪表盘等待用户导入外部译文，
         // 导入全部完成后由 onAutoImportComplete 自动继续校对和打包。
         ensureAutoNotCancelled();
+        if (job.failedEntries === 0) {
+          await runAutoReviewAndPack(false, false);
+          return;
+        }
         dashboardRef.current?.prepareImport(job.jobId, job.failedEntries);
         setActivePage("dashboard");
         showAutoStage("awaitImport", t(language, "auto.status.awaitImport"));

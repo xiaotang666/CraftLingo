@@ -5,7 +5,9 @@ import { useSortFilter } from "../hooks/useSortFilter";
 import {
   cancelScan,
   exportUntranslated,
+  exportUntranslatedToDownloads,
   importUntranslatedTranslations,
+  openPath,
   pickInstanceFolder,
   saveSettings,
   scanAndDiff,
@@ -19,7 +21,7 @@ import { CompletionSummary } from "../components/CompletionSummary";
 import { PageHeader } from "../components/PageHeader";
 import { SearchInput } from "../components/SearchInput";
 import { SortableTableHeader, type ColumnConfig } from "../components/SortableTableHeader";
-import type { AppLanguage, ModScanResult, ScanProgressEvent, ScanSummary, ScanWarning, Settings } from "../types";
+import type { AppLanguage, ExportedUntranslated, ModScanResult, ScanProgressEvent, ScanSummary, ScanWarning, Settings } from "../types";
 import type { TranslationKey } from "../i18n/translations";
 
 interface Props {
@@ -151,6 +153,7 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
   const [untranslatedCount, setUntranslatedCount] = useState(0);
   const [apiTranslating, setApiTranslating] = useState(false);
   const [localizeMessage, setLocalizeMessage] = useState("");
+  const [exportedFiles, setExportedFiles] = useState<ExportedUntranslated | null>(null);
   const startTimeRef = useRef<number | null>(null);
   const setScanElapsedMs = useAppStore((s) => s.setScanElapsedMs);
   const scanElapsedMs = useAppStore((s) => s.scanElapsedMs);
@@ -353,18 +356,40 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
     }
   }, [language, setScanElapsedMs]);
 
+  const applyExportResult = useCallback((result: ExportedUntranslated) => {
+    setExportedFiles(result);
+    setLocalizeMessage(
+      t(language, "dashboard.localize.exportedTo", {
+        count: result.total,
+        dir: result.directory,
+      }),
+    );
+  }, [language]);
+
+  // 无 AI 自动流程：词典处理完成后先自动导出待翻译文件到下载目录，再等待用户导入译文。
+  const autoExportUntranslated = useCallback(async (jobId: string) => {
+    try {
+      const result = await exportUntranslatedToDownloads(jobId);
+      applyExportResult(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }, [applyExportResult]);
+
   useImperativeHandle(ref, () => ({
     cancelScan: handleCancel,
     prepareImport: (jobId, untranslated) => {
       setLocalizeJobId(jobId);
       setUntranslatedCount(untranslated);
+      setExportedFiles(null);
       useAppStore.getState().setTranslationJobId(jobId);
       useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1);
       setLocalizeMessage(
         t(language, "dashboard.localize.awaitImport", { count: untranslated }),
       );
+      void autoExportUntranslated(jobId);
     },
-  }), [handleCancel, language]);
+  }), [autoExportUntranslated, handleCancel, language]);
 
   async function handleScan() {
     const scanPath = instancePath.trim();
@@ -654,53 +679,66 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!path) return;
-      const count = await exportUntranslated(localizeJobId, path);
-      setLocalizeMessage(t(language, "dashboard.localize.exported", { count }));
+      const result = await exportUntranslated(localizeJobId, path);
+      applyExportResult(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [localizeJobId, language]);
+  }, [applyExportResult, localizeJobId]);
 
   const handleImportUntranslated = useCallback(async () => {
     if (!localizeJobId) return;
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const path = await open({
-        multiple: false,
+      const selected = await open({
+        multiple: true,
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
-      if (!path || Array.isArray(path)) return;
-      const result = await importUntranslatedTranslations(localizeJobId, path);
-      setUntranslatedCount((prev) => Math.max(0, prev - result.imported));
+      if (!selected) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      if (paths.length === 0) return;
+
+      let imported = 0;
+      let invalid = 0;
+      let remaining: number | null = null;
+      const reasons = new Set<string>();
+      for (const path of paths) {
+        const result = await importUntranslatedTranslations(localizeJobId, path);
+        imported += result.imported;
+        invalid += result.invalid.length;
+        remaining = result.remaining;
+        result.invalid.forEach((entry) => reasons.add(entry.reason));
+      }
+      const stillRemaining = remaining ?? Math.max(0, untranslatedCount - imported);
+
+      setUntranslatedCount(Math.max(0, stillRemaining));
       // 导入后任务才有可打包内容：同步到全局并触发打包页重新加载
       useAppStore.getState().setTranslationJobId(localizeJobId);
       useAppStore.getState().setReviewCount(useAppStore.getState().reviewCount + 1);
-      const reasons = Array.from(
-        new Set(result.invalid.map((entry) => entry.reason)),
-      );
-      const suffix = reasons.length > 0 ? ` [${reasons.join(", ")}]` : "";
+      const suffix = reasons.size > 0 ? ` [${Array.from(reasons).join(", ")}]` : "";
       const hint =
-        result.imported > 0
+        imported > 0
           ? ` · ${t(language, "dashboard.localize.importedHint", { jobId: localizeJobId })}`
           : "";
       const remainingHint =
-        result.remaining > 0
-          ? ` · ${t(language, "dashboard.localize.importRemaining", { count: result.remaining })}`
+        stillRemaining > 0
+          ? ` · ${t(language, "dashboard.localize.importRemaining", { count: stillRemaining })}`
           : "";
       setLocalizeMessage(
         t(language, "dashboard.localize.imported", {
-          imported: result.imported,
-          invalid: result.invalid.length,
+          imported,
+          invalid,
         }) + suffix + hint + remainingHint,
       );
       // 全自动（无 AI）流程：所有待翻译条目都导入后自动继续校对和打包
-      if (result.imported > 0 && result.remaining === 0) {
+      if (imported > 0 && stillRemaining === 0) {
+        setExportedFiles(null);
         onAutoImportComplete?.();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
-  }, [localizeJobId, language, onAutoImportComplete]);
+  }, [localizeJobId, language, onAutoImportComplete, untranslatedCount]);
 
   return (
     <section className="page dashboard-page">
@@ -802,6 +840,18 @@ export const DashboardPage = React.memo(forwardRef<DashboardPageHandle, Props>(f
         </button>
       </div>
       {localizeMessage && <p className="auto-mode-hint">{localizeMessage}</p>}
+      {exportedFiles && exportedFiles.directory && (
+        <div className="export-file-panel">
+          <button
+            className="ghost-button"
+            type="button"
+            onClick={() => openPath(exportedFiles.directory)}
+          >
+            <FolderOpen size={17} />
+            {t(language, "dashboard.localize.openExportDir")}
+          </button>
+        </div>
+      )}
 
       <div className="instance-row">
         <label>

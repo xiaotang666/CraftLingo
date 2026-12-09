@@ -91,7 +91,7 @@ pub async fn generate_pack_from_job(
                 safe_build_name, target_language
             ));
             let count =
-                localize::export_untranslated_to_path(&root, &job_id, &untranslated_path)?;
+                localize::export_untranslated_to_path(&root, &job_id, &untranslated_path)?.total;
             info!(
                 "generate_pack_from_job: 已输出 {} 条待翻译条目（可能分片）→ 目录 {}",
                 count,

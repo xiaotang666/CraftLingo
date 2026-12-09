@@ -273,6 +273,20 @@ export interface ImportTranslationsResult {
   remaining: number;
 }
 
+/** 导出的单个待翻译文件（较大导出会拆成多个分片）。 */
+export interface ExportedUntranslatedFile {
+  name: string;
+  path: string;
+  content: string;
+}
+
+/** 导出待翻译条目的结果，含分片文件内容，便于一键复制。 */
+export interface ExportedUntranslated {
+  total: number;
+  directory: string;
+  files: ExportedUntranslatedFile[];
+}
+
 // ── P3: Translation types ─────────────────────────────────────────
 
 export type PipelinePhase = "scanning" | "extracting" | "dictionary" | "translating" | "completed";

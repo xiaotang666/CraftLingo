@@ -112,7 +112,7 @@ export function SettingsPage({ settings, onSettingsChange }: Props) {
   const [appVersion, setAppVersion] = useState("...");
   const [updateStatus, setUpdateStatus] = useState<"idle" | "checking" | "available" | "downloading" | "downloaded" | "uptodate" | "error">("idle");
   const [updateInfo, setUpdateInfo] = useState<{ version: string; body?: string } | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<{ percent: number; downloaded: number; total: number } | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<{ percent: number; downloaded: number; total: number; source?: string } | null>(null);
   const [updateError, setUpdateError] = useState("");
   const [i18nDictStatus, setI18nDictStatus] = useState<"idle" | "checking" | "available" | "uptodate" | "updating" | "updated" | "error">("idle");
   const [i18nDictInfo, setI18nDictInfo] = useState<I18nDictUpdateInfo | null>(null);
@@ -893,6 +893,7 @@ export function SettingsPage({ settings, onSettingsChange }: Props) {
                         <span>
                           {t(language, "settings.downloading", { percent: downloadProgress.percent })}
                           {downloadProgress.downloaded > 0 ? ` · ${formatBytes(downloadProgress.downloaded)}${downloadProgress.total > 0 ? ` / ${formatBytes(downloadProgress.total)}` : ""}` : ""}
+                          {downloadProgress.source ? ` · ${t(language, "settings.downloadingSource", { source: downloadProgress.source })}` : ""}
                         </span>
                         <progress value={downloadProgress.percent} max={100} />
                       </div>
